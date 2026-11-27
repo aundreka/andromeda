@@ -59,7 +59,7 @@ export const SHIP_CAPACITY = CABINS.reduce((total, cabin) => total + cabin.capac
 export const STORAGE_KEY = 'andromeda_bookings_v1';
 export const STEP_NAMES = ['Select Cruise','Passenger Details','Discounts & Review','Summary & Receipt'];
 
-// shortcut: trusts the browser's demo session, use server-verified authorization before accepting real reservations.
+// shortcut: trusts the browser's session, use server-verified authorization before accepting real reservations.
 export const isAuthorized = session => session?.role === 'guest' || session?.role === 'admin';
 
 
@@ -192,27 +192,30 @@ export function remaining(bookings, routeId, date, cabinId){
 export const bookedBy = b => b.createdBy || 'guest';
 export const bookedVia = b => bookedBy(b) === 'admin' ? 'Front desk (Admin)' : 'Online (Guest)';
 
-export function addSampleBookings(existing){
+const STARTER_GUESTS = [
+  'Marisol Dela Cruz', 'Paolo Reyes', 'Hannah Lim', 'Jerome Tan', 'Corazon Villanueva',
+  'Miguel Aquino', 'Bea Santos', 'Rafael Garcia', 'Liza Mendoza', 'Carlo Ramos'
+];
+
+// Reservations a fresh browser starts with, so availability and the dashboard have something to show.
+export function starterBookings(existing){
   const bookings = [...existing];
   const vouchers = [null, 'ANDROMEDA10', null, 'WELCOME500', 'SUMMER15'];
-  let added = 0;
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < STARTER_GUESTS.length; i++) {
     const r = ROUTES[i % ROUTES.length], date = r.dates[i % 2], c = CABINS[(i * 3) % CABINS.length];
     const pax = 1 + (i % 3);
     if (remaining(bookings, r.id, date, c.id) < pax) continue;
-    const sample = i + 1;
+    const name = STARTER_GUESTS[i];
     const s = {
-      routeId:r.id, date, cabinId:c.id, name:`Sample Guest ${sample}`,
-      email:`sample-${sample}@example.invalid`, phone:'—',
+      routeId:r.id, date, cabinId:c.id, name,
+      email:`${name.toLowerCase().replace(/ /g, '.')}@example.com`, phone:`0917 555 01${String(i + 10)}`,
       pax, addons:ADDONS.filter((a, j) => (i + j) % 3 === 0).map(a => a.id),
-      pwd:i % 4 === 1, pwdId:i % 4 === 1 ? `DEMO-ID-${sample}` : '', voucher:vouchers[i % vouchers.length]
+      pwd:i % 4 === 1, pwdId:i % 4 === 1 ? `PWD-13-7400-00${i + 1}` : '', voucher:vouchers[i % vouchers.length]
     };
     const bk = createBookingRecord(s, i % 3 === 0 ? 'admin' : 'guest', bookings);
     bk.createdAt = new Date(Date.now() - (i * 2.9 + 0.4) * 864e5).toISOString();   // spread over four weeks
     if (i === 5 || i === 8){ bk.status = 'Cancelled'; bk.cancelledAt = new Date().toISOString(); }
     bookings.unshift(bk);
-    added++;
   }
-  bookings.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  return { bookings, added };
+  return bookings.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }

@@ -1,14 +1,24 @@
 import { memo, useEffect, useRef } from 'react'
 import { mountYacht } from './yacht.js'
 
-export default memo(function YachtViewer() {
+export default memo(function YachtViewer({ api, onEnter }) {
   const viewer = useRef(null)
-  useEffect(() => mountYacht(viewer.current), [])
+  const enter = useRef(onEnter)
+  useEffect(() => { enter.current = onEnter })
+  useEffect(() => {
+    const yacht = mountYacht(viewer.current, { onEnter: area => enter.current(area) })
+    api.current = yacht
+    return () => {
+      api.current = null
+      yacht.dispose()
+    }
+  }, [api])
   return (
-    <div className="viewer reveal zoom" id="viewer" ref={viewer}>
+    <div className="viewer yacht-viewer" id="viewer" ref={viewer}>
       <canvas id="yachtCanvas" tabIndex="0" role="img"
-        aria-label="Interactive 3D model of the Andromeda yacht. Drag or use the arrow keys to rotate, scroll, pinch, or press plus and minus to zoom, and press 0 to reset."></canvas>
+        aria-label="Interactive 3D model of the Andromeda yacht. Drag or use the arrow keys to rotate, scroll, pinch, or press plus and minus to zoom, and press 0 to reset. Use the area buttons below to step inside a room."></canvas>
       <div className="viewer-labels" id="viewerLabels" aria-hidden="true"></div>
+      <div className="walk-fade" aria-hidden="true"></div>
 
       <div className="viewer-loading" id="viewerLoading" role="status">
         <div className="compass"><div className="ring"></div><div className="ring two"></div><div className="core"><svg className="icon" aria-hidden="true"><use href="#i-ship"/></svg></div></div>
@@ -16,7 +26,7 @@ export default memo(function YachtViewer() {
         <div className="loader-bar indeterminate"><span></span></div>
       </div>
 
-      <div className="viewer-hint" id="viewerHint"><svg className="icon" aria-hidden="true"><use href="#i-move"/></svg> Drag to rotate · Scroll or pinch to zoom</div>
+      <div className="viewer-hint" id="viewerHint"><svg className="icon" aria-hidden="true"><use href="#i-move"/></svg> Drag to rotate · Tap a marker to step inside</div>
 
       <div className="viewer-controls" role="toolbar" aria-label="3D viewer controls">
         <button type="button" id="vZoomIn" aria-label="Zoom in" title="Zoom in"><svg className="icon" aria-hidden="true"><use href="#i-zoom-in"/></svg></button>

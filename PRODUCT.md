@@ -17,15 +17,15 @@ Present five Philippine voyages, onboard experiences, an interactive 3D yacht, a
 ## Capabilities and Constraints
 
 - Existing React, Vite, and Three.js application.
-- The landing page, destinations, onboard content, and 3D tour are public. Booking and saved reservations require an existing guest or administrator session.
-- Sign-in opens on request, can be dismissed to continue browsing, and resumes the selected voyage and booking destination after sign-in.
+- The landing page, destinations, onboard content, and 3D tour are public. Booking needs no sign-in; saved reservations require a guest or administrator session.
+- Sign-in is optional for guests, opens on request, and can be dismissed to continue browsing.
 - Signed-in customers use a separate voyage browser and booking workspace. The public marketing page is shown only to signed-out visitors; the customer navigation retains a dedicated yacht tour.
 - Customers view saved bookings and receipts without editing or cancelling them. Administrators retain reservation management.
 - Booking reveals sailing dates after voyage selection and cabins after date selection. Review includes edit actions; mobile layouts keep the total and next action visible.
 - Preserve voyage facts, prices, imagery, booking behavior, guest/admin access, discounts, receipts, and reservation management.
 - Preserve the procedural 3D yacht and all its controls, keyboard support, lazy loading, and fallback.
-- Interior walkthroughs (cabins, pool deck, dining room, bridge, sky lounge, spa) are illustrative rooms modelled in code.
-- Reviews: labelled sample reviews plus one guest review per confirmed booking, stored in the browser; administrators can remove guest reviews.
+- Interior walkthroughs (cabins, pool deck, dining room, bridge, sky lounge, spa) open from markers on the 3D yacht, in the same viewer. They are illustrative rooms modelled in code.
+- Reviews: six shipped reviews plus one guest review per confirmed booking, stored in the browser; administrators can remove guest reviews.
 - The guest assistant answers from `src/domain.js` data through `api/chat.js` (Claude Haiku 5.5); it cannot create or change bookings.
 - Administrators can edit bookings (repriced), export reservations to CSV, print sailing manifests, moderate and reply to reviews, manage vouchers and sailing dates, and read an activity log. New reviews need approval; closing a sailing date never invalidates existing bookings.
 - Sessions and reservations currently live in browser local storage. A server-backed booking and payment service is outside this redesign.

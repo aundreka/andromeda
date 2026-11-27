@@ -4,7 +4,7 @@
    The yacht is modelled in code from basic shapes, so no 3D
    model file needs to be downloaded.
    ========================================================= */
-export function mountYacht(wrap) {
+export function mountYacht(wrap, { onEnter } = {}) {
   const find = id => wrap.querySelector(`#${id}`);
   const canvas = find('yachtCanvas');
   const loading = find('viewerLoading');
@@ -15,6 +15,7 @@ export function mountYacht(wrap) {
   let started = false;
   let loadTimer;
   let hideTimer;
+  let tour = null;
 
   function showFallback(err) {
     if (err) console.warn('3D viewer unavailable:', err);
@@ -371,6 +372,7 @@ export function mountYacht(wrap) {
       if (!interacted) { interacted = true; hint.classList.add('gone'); }
       if (controls.autoRotate) setAuto(false);
       camAnim = null; zoomGoal = null;
+      controls.minDistance = 9;
     });
     controls.addEventListener('end', () => wrap.classList.remove('grabbing'));
 
@@ -380,13 +382,14 @@ export function mountYacht(wrap) {
       const d = camera.position.distanceTo(controls.target);
       zoomGoal = THREE.MathUtils.clamp(d * f, controls.minDistance, controls.maxDistance);
     }
-    function resetView() {
-      camAnim = { from: camera.position.clone(), fromT: controls.target.clone(), t: 0 };
+    function flyTo(to, toT, duration, done) {
+      camAnim = { from: camera.position.clone(), fromT: controls.target.clone(), to, toT, duration, done, t: 0 };
       zoomGoal = null;
     }
+    const resetView = (duration = 1.1) => flyTo(HOME_POS, HOME_TARGET, duration, () => { controls.minDistance = 9; });
     listen(find('vZoomIn'), 'click', () => zoomBy(0.72));
     listen(find('vZoomOut'), 'click', () => zoomBy(1.38));
-    listen(find('vReset'), 'click', resetView);
+    listen(find('vReset'), 'click', () => resetView());
     listen(autoBtn, 'click', () => setAuto(!controls.autoRotate));
     const labelsBtn = find('vLabels');
     listen(labelsBtn, 'click', () => {
@@ -417,22 +420,58 @@ export function mountYacht(wrap) {
     });
 
     /* ---------- hotspot labels ---------- */
+    // Each marker opens the walkthrough of that area. Markers on the hull sides are mirrored to port.
     const HOTSPOTS = [
-      { name: 'Bridge', p: [0.6, 5.3, 0] },
-      { name: 'Sky lounge', p: [-3.8, 4.0, 2.0] },
-      { name: 'Bow pool & sunpads', p: [7.9, 2.8, 0] },
-      { name: 'Royal Suite', p: [1.2, 2.55, 2.25] },
-      { name: 'Guest cabins', p: [-2.5, 0.95, 2.8] },
-      { name: 'Swim platform', p: [-13, 0.9, 0] }
-    ];
+      { area: 'bridge', name: 'Bridge', p: [0.6, 5.3, 0] },
+      { area: 'pool', name: 'Pool & sun deck', p: [7.9, 2.8, 0] },
+      { area: 'lounge', name: 'Sky lounge', p: [-3.9, 4.0, 2.0] },
+      { area: 'spa', name: 'Spa', p: [0.3, 4.0, 2.0] },
+      { area: 'dining', name: 'Dining room', p: [-5.6, 2.6, 2.25] },
+      { area: 'balcony', name: 'Balcony cabin', p: [-2.2, 2.6, 2.25] },
+      { area: 'suite', name: 'Royal Suite', p: [1.3, 2.6, 2.25] },
+      { area: 'interior', name: 'Interior cabin', p: [-5.2, 0.95, 2.6] },
+      { area: 'ocean', name: 'Ocean View cabin', p: [-0.6, 0.95, 2.75] }
+    ].flatMap(h => h.p[2] ? [h, { ...h, p: [h.p[0], h.p[1], -h.p[2]] }] : [h]);
     const labelBox = find('viewerLabels');
     HOTSPOTS.forEach(h => {
       h.v = new THREE.Vector3(...h.p);
-      h.el = document.createElement('div');
-      h.el.className = 'hotspot';
+      h.el = document.createElement('button');
+      h.el.type = 'button';
+      h.el.tabIndex = -1;
+      h.el.className = 'hotspot walk-spot';
       h.el.innerHTML = `<span class="dot"></span><span class="txt">${h.name}</span>`;
+      h.el.setAttribute('aria-label', `Step inside the ${h.name}`);
+      listen(h.el, 'click', () => enter(h.area, h));
       labelBox.appendChild(h.el);
     });
+
+    // Fly the camera at a marker, fade out, then hand over to the room walkthrough.
+    let diving = false;
+    function enter(area, from) {
+      if (diving) return true;
+      const options = from ? [from] : HOTSPOTS.filter(h => h.area === area);
+      if (!options.length) return false;
+      if (reduce) { onEnter?.(area); return true; }
+      const world = h => h.v.clone().applyMatrix4(yacht.matrixWorld);
+      const spot = options.reduce((best, h) => world(h).distanceTo(camera.position) < world(best).distanceTo(camera.position) ? h : best);
+      const target = world(spot);
+      const away = camera.position.clone().sub(target).normalize().add(new THREE.Vector3(0, 0.3, Math.sign(spot.p[2]) * 0.9)).normalize();
+      diving = true;
+      controls.enabled = false;
+      controls.minDistance = 2;
+      setAuto(false);
+      if (!interacted) { interacted = true; hint.classList.add('gone'); }
+      wrap.classList.add('diving');
+      flyTo(target.clone().addScaledVector(away, 4.2), target, 1.05, () => onEnter?.(area));
+      return true;
+    }
+    function surface() {
+      diving = false;
+      controls.enabled = true;
+      wrap.classList.remove('diving');
+      resetView(1.5);
+    }
+    tour = { enter, surface };
     const ray = new THREE.Raycaster();
     const occluders = [];
     yacht.traverse(o => { if (o.isMesh && !o.isInstancedMesh) occluders.push(o); });
@@ -492,11 +531,15 @@ export function mountYacht(wrap) {
       flag.geometry.attributes.position.needsUpdate = true;
 
       if (camAnim) {
-        camAnim.t = Math.min(1, camAnim.t + dt / 1.1);
+        camAnim.t = Math.min(1, camAnim.t + dt / camAnim.duration);
         const k = ease(camAnim.t);
-        camera.position.lerpVectors(camAnim.from, HOME_POS, k);
-        controls.target.lerpVectors(camAnim.fromT, HOME_TARGET, k);
-        if (camAnim.t >= 1) camAnim = null;
+        camera.position.lerpVectors(camAnim.from, camAnim.to, k);
+        controls.target.lerpVectors(camAnim.fromT, camAnim.toT, k);
+        if (camAnim.t >= 1) {
+          const { done } = camAnim;
+          camAnim = null;
+          done?.();
+        }
       } else if (zoomGoal !== null) {
         const off = camera.position.clone().sub(controls.target);
         const d = off.length(), nd = d + (zoomGoal - d) * 0.14;
@@ -516,10 +559,15 @@ export function mountYacht(wrap) {
     });
   }
 
-  return () => {
-    events.abort();
-    clearTimeout(loadTimer);
-    clearTimeout(hideTimer);
-    dispose.reverse().forEach(cleanup => cleanup());
+  return {
+    // false means the model isn't ready, so the caller should open the room directly
+    enter: area => tour ? tour.enter(area) : false,
+    surface: () => tour?.surface(),
+    dispose() {
+      events.abort();
+      clearTimeout(loadTimer);
+      clearTimeout(hideTimer);
+      dispose.reverse().forEach(cleanup => cleanup());
+    }
   };
 }

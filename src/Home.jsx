@@ -1,8 +1,7 @@
 import { CABINS, COMMONS_PAGE, fmt, PHOTOS, ROUTES } from './domain.js'
 import { HERO_BACKGROUND, Icon, Photo } from './ui.jsx'
 import { ReviewList } from './Reviews.jsx'
-import Walkthrough from './Walkthrough.jsx'
-import YachtViewer from './YachtViewer.jsx'
+import Tour from './Walkthrough.jsx'
 
 const EXPERIENCES = [
   { photo: PHOTOS.pool, title: 'Pool & sun deck', text: 'Pool bar with island views.' },
@@ -54,9 +53,8 @@ export function YachtTour({ goToSection }) {
           <div className="section-head reveal">
             <h2>The Andromeda in 3D</h2>
           </div>
-          <YachtViewer />
+          <Tour />
           <div className="vessel-rail"><p>Boutique yacht · 96 guests</p><a href="#booking" onClick={goToSection} className="text-link">Book a cabin <Icon name="arrow-right" /></a></div>
-          <Walkthrough />
         </div>
       </section>
   )

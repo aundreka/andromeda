@@ -152,7 +152,7 @@ function FullSummary({ route, cabin, draft, fare }) {
 }
 
 
-export default function Booking({ catalog, draft, setDraft, bookings, notify, onSelectRoute, onConfirm, receipt, onPrint, onOpenBookings, onReset, admin }) {
+export default function Booking({ catalog, draft, setDraft, bookings, notify, onSelectRoute, onConfirm, receipt, onPrint, onOpenBookings, onReset, admin, signedIn }) {
   const [query, setQuery] = useState('')
   const [errors, setErrors] = useState({})
   const [voucherInput, setVoucherInput] = useState('')
@@ -429,7 +429,7 @@ export default function Booking({ catalog, draft, setDraft, bookings, notify, on
               <div className="receipt-actions">
                 <button type="button" className="btn" id="printReceiptBtn" onClick={() => onPrint(receipt)}><Icon name="printer" /> Print Receipt</button>
                 <button type="button" className="btn btn-ghost" id="goBookingsBtn" onClick={onOpenBookings}>
-                  <Icon name="clipboard" /> <span>{admin ? 'Open Dashboard' : 'View My Bookings'}</span>
+                  <Icon name="clipboard" /> <span>{admin ? 'Open Dashboard' : signedIn ? 'View My Bookings' : 'Sign in to view bookings'}</span>
                 </button>
                 <button type="button" className="btn btn-ghost" id="bookAnotherBtn" onClick={onReset}><Icon name="plus" /> Book Another Cruise</button>
               </div>

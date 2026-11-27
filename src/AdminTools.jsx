@@ -217,7 +217,7 @@ export function ReviewModeration({ reviews, actions }) {
   return (
     <div className="card">
       <h3><Icon name="star" /> Guest reviews</h3>
-      <p className="hint">New reviews stay hidden until approved. Sample reviews on the public page aren’t listed here.</p>
+      <p className="hint">New reviews stay hidden until approved.</p>
       {!reviews.length && <Empty icon="star"><p>No guest reviews yet.</p></Empty>}
       {pending.length > 0 && <><h4 className="mod-title">Waiting for approval ({pending.length})</h4>
         <ul className="mod-list">{pending.map(review => <ReviewRow key={review.id} review={review} actions={actions} />)}</ul></>}

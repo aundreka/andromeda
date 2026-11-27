@@ -18,7 +18,7 @@ export const AREAS = [
   { id: 'suite', cabinId: 'suite', group: 'Cabins', name: 'Royal Suite', views: [
     { id: 'entry', label: 'Entry', p: [0.2, 2.4], look: [-0.5, -4] },
     { id: 'lounge', label: 'Lounge', p: [-1, 0.9], look: [-3, -0.8] },
-    { id: 'bed', label: 'Bedroom', p: [1, 0.2], look: [3, 0.2] },
+    { id: 'bed', label: 'Bedroom', p: [0.5, 0.2], look: [3, 0.2] },
     { id: 'balcony', label: 'Balcony', p: [0, -4.2], look: [0, -12] },
   ] },
   { id: 'pool', group: 'Decks', name: 'Pool & sun deck', blurb: 'Pool bar with island views.', views: [

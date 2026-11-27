@@ -5,7 +5,7 @@ import { EditBookingForm } from './AdminTools.jsx'
 import Booking, { BookingBanner } from './Booking.jsx'
 import { allSailings, CATALOG_KEY, openSailings, readCatalog, sailingError, voucherError, voucherLabel, withSailing, withVoucher } from './catalog.js'
 import Chat from './Chat.jsx'
-import { addSampleBookings, bookedBy, calculate, createBookingRecord, fmt, fmtDate, freshState, getCabin, getRoute, isAuthorized, passengerNameError, plural, remaining, STORAGE_KEY } from './domain.js'
+import { bookedBy, calculate, createBookingRecord, fmt, fmtDate, freshState, getCabin, getRoute, isAuthorized, passengerNameError, plural, remaining, starterBookings, STORAGE_KEY } from './domain.js'
 import { Footer, Home, YachtTour } from './Home.jsx'
 import Receipt from './Receipt.jsx'
 import { Admin, MyBookings } from './Reservations.jsx'
@@ -15,6 +15,7 @@ import { Dialog, Icon, ToastStack } from './ui.jsx'
 import { useSiteEffects } from './useSiteEffects.js'
 
 const SESSION_KEY = 'andromeda_session_v1'
+const STARTER_KEY = 'andromeda_starter_v1'
 const NAVIGATION = [
   ['destinations', 'Destinations'],
   ['onboard', 'Onboard'],
@@ -42,6 +43,20 @@ function readBookings(raw) {
   }
 }
 
+// A browser that has never opened the site starts with a set of reservations already on the books.
+function initialBookings() {
+  const saved = readBookings()
+  try {
+    if (localStorage.getItem(STARTER_KEY)) return saved
+    const next = starterBookings(saved.filter(booking => !booking.guest?.email?.endsWith('@example.invalid')))
+    localStorage.setItem(STARTER_KEY, '1')
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+    return next
+  } catch {
+    return saved
+  }
+}
+
 function Header({ session, view, scrolled, activeSection, bookingCount, onNavigate, onSection, onSignIn, onSignOut }) {
   const header = useRef(null)
   const admin = session?.role === 'admin'
@@ -64,7 +79,7 @@ function Header({ session, view, scrolled, activeSection, bookingCount, onNaviga
           {NAVIGATION.map(([id, label]) => <a key={id} href={`#${id}`} data-section={id} className={activeSection === id ? 'active' : ''} onClick={onSection}>{label}</a>)}
         </nav>}
         <nav className="tabs" role="tablist" aria-label="Main sections">
-          <button type="button" className="tab" role="tab" id="tab-book" aria-label={bookLabel} aria-controls="view-book" aria-selected={view === 'book'} onClick={() => onNavigate('book', 'booking')}>
+          <button type="button" className="tab" role="tab" id="tab-book" aria-label={bookLabel} aria-controls="view-book" aria-selected={view === 'book' || view === 'reserve'} onClick={() => onNavigate('book', 'booking')}>
             <Icon name="ship" /> <span>{bookLabel}</span>
           </button>
           {session && !admin && <button type="button" className="tab" role="tab" id="tab-bookings" aria-label={`My Bookings, ${bookingCount} confirmed`} aria-controls="view-bookings" aria-selected={view === 'bookings'} onClick={() => onNavigate('bookings')}>
@@ -103,7 +118,7 @@ function ReceiptLoader({ step }) {
 export default function App() {
   const [session, setSession] = useState(readSession)
   const [authTarget, setAuthTarget] = useState(null)
-  const [bookings, setBookings] = useState(readBookings)
+  const [bookings, setBookings] = useState(initialBookings)
   const latestBookings = useRef(bookings)
   const [reviews, setReviews] = useState(() => readReviews())
   const [catalog, setCatalog] = useState(() => readCatalog())
@@ -190,7 +205,7 @@ export default function App() {
   function log(action, detail) {
     const entry = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, at: new Date().toISOString(),
-      actor: `${session.name} (${admin ? 'Admin' : 'Guest'})`, action, detail,
+      actor: session ? `${session.name} (${admin ? 'Admin' : 'Guest'})` : 'Guest', action, detail,
     }
     latestActivity.current = [entry, ...latestActivity.current].slice(0, ACTIVITY_LIMIT)
     setActivity(latestActivity.current)
@@ -318,14 +333,17 @@ export default function App() {
     setScroll({ target, behavior: smooth ? 'smooth' : 'instant' })
   }
 
+  // Booking is open to everyone; a visitor who hasn't signed in books in the 'reserve' view.
   function requestAccess(next, target) {
-    if (!authorized) {
-      setAuthTarget({ view: next, target, trigger: document.activeElement })
-      return
-    }
     if (next === 'book' && target === 'booking') {
       if (draft.step === 4) resetWizard()
       else setDraft(current => ({ ...current, step: 1 }))
+      navigate(authorized ? 'book' : 'reserve', 'booking')
+      return
+    }
+    if (!authorized) {
+      setAuthTarget({ view: next, target, trigger: document.activeElement })
+      return
     }
     navigate(next, target)
   }
@@ -386,10 +404,6 @@ export default function App() {
   }
 
   function book(draftAtConfirmation) {
-    if (!authorized) {
-      requestAccess('book', 'booking')
-      return
-    }
     const { routeId, date, cabinId, pax } = draftAtConfirmation
     function unavailable() {
       if (remaining(latestBookings.current, routeId, date, cabinId) >= pax) return false
@@ -407,7 +421,7 @@ export default function App() {
       setLoaderStep(null)
       if (unavailable()) return
       const existing = latestBookings.current
-      const booking = createBookingRecord(draftAtConfirmation, session.role, existing, catalog.vouchers)
+      const booking = createBookingRecord(draftAtConfirmation, session?.role || 'guest', existing, catalog.vouchers)
       saveBookings([booking, ...existing])
       setReceipt(booking)
       setDraft(current => ({ ...current, step: 4 }))
@@ -417,10 +431,6 @@ export default function App() {
   }
 
   function confirmBooking() {
-    if (!authorized) {
-      requestAccess('book', 'booking')
-      return
-    }
     const route = getRoute(draft.routeId)
     const cabin = getCabin(draft.cabinId)
     setDialog({
@@ -492,16 +502,7 @@ export default function App() {
     })
   }
 
-  function seed() {
-    const { bookings: next, added } = addSampleBookings(latestBookings.current)
-    if (added) {
-      saveBookings(next)
-      log('Sample bookings loaded', plural(added, 'reservation'))
-      notify('success', 'Sample bookings loaded', `${plural(added, 'reservation')} added for the demo.`)
-    } else {
-      notify('warning', 'No room for samples', 'Those sailings are already full. Clear bookings first.')
-    }
-  }
+  const reserving = !authorized && view === 'reserve'
 
   return (
     <>
@@ -510,17 +511,17 @@ export default function App() {
           onNavigate={requestAccess} onSection={goToSection} onSignIn={() => setAuthTarget({ trigger: document.activeElement })} onSignOut={signOut} />
         {!authorized && <Home visible={view === 'book'} goToSection={goToSection} onChooseRoute={id => selectRoute(id, true)} reviews={reviews} />}
         <main>
-          <section id="view-book" className={view === 'book' ? '' : 'hidden'} role="tabpanel" aria-labelledby="tab-book">
-            {authorized ? <div id="booking" className="booking-workspace"><Booking key={wizardKey} catalog={catalog} draft={draft} setDraft={setDraft} bookings={bookings} notify={notify}
+          <section id="view-book" className={view === 'book' || reserving ? '' : 'hidden'} role="tabpanel" aria-labelledby="tab-book">
+            {authorized || reserving ? <div id="booking" className="booking-workspace"><Booking key={wizardKey} catalog={catalog} draft={draft} setDraft={setDraft} bookings={bookings} notify={notify}
               onSelectRoute={selectRoute} onConfirm={confirmBooking} receipt={receipt} onPrint={print}
-              onOpenBookings={() => navigate(admin ? 'admin' : 'bookings')} admin={admin} onReset={() => {
+              onOpenBookings={() => requestAccess(admin ? 'admin' : 'bookings')} admin={admin} signedIn={authorized} onReset={() => {
                 resetWizard()
-                navigate('book', 'progress')
+                navigate(authorized ? 'book' : 'reserve', 'progress')
                 notify('info', 'New booking')
               }} /></div> : <>
                 <BookingBanner />
                 <div className="booking-access">
-                  <button type="button" className="btn" onClick={() => requestAccess('book', 'booking')}>Sign in to book <Icon name="arrow-right" /></button>
+                  <button type="button" className="btn" onClick={() => requestAccess('book', 'booking')}>Start booking <Icon name="arrow-right" /></button>
                 </div>
               </>}
           </section>
@@ -529,7 +530,7 @@ export default function App() {
             <YachtTour goToSection={goToSection} />
           </section>}
           {admin && <Admin visible={view === 'admin'} bookings={bookings} reviews={reviews} catalog={catalog} activity={activity} actions={{
-            onSeed: seed, onClear: clearAll, onView: viewBooking, onCancel: cancelBooking, onDelete: deleteBooking, onEdit: editBooking,
+            onClear: clearAll, onView: viewBooking, onCancel: cancelBooking, onDelete: deleteBooking, onEdit: editBooking,
             onExport: count => log('Reservations exported', `${plural(count, 'row')} to CSV`), onPrint: printSheet,
             onApproveReview: approveReview, onReplyReview: replyReview, onDeleteReview: deleteReview,
             onAddVoucher: addVoucher, onToggleVoucher: toggleVoucher, onAddSailing: addSailing, onToggleSailing: toggleSailing,
@@ -542,7 +543,7 @@ export default function App() {
       <ToastStack toasts={toasts} onClose={closeToast} />
       {dialog && <Dialog options={dialog} onClose={() => setDialog(null)} />}
       {loaderStep !== null && <ReceiptLoader step={loaderStep} />}
-      {authorized && printNode && createPortal(printNode, document.getElementById('printRoot'))}
+      {printNode && createPortal(printNode, document.getElementById('printRoot'))}
     </>
   )
 }

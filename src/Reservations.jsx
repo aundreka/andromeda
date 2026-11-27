@@ -214,7 +214,7 @@ function ReservationTable({ bookings, onView, onCancel, onDelete, onEdit, onExpo
             })}
             {!matches.length && <tr><td colSpan={10}>
               <Empty icon="search" title={bookings.length ? 'No matching reservations' : 'No reservations yet'}>
-                <p>{bookings.length ? 'Change the search or filters.' : 'Book a cruise or load samples.'}</p>
+                <p>{bookings.length ? 'Change the search or filters.' : 'New bookings appear here.'}</p>
               </Empty>
             </td></tr>}
           </tbody>
@@ -248,7 +248,6 @@ export function Admin({ visible, bookings, reviews, catalog, activity, actions }
       <div className="bookings-head">
         <div><h2>Dashboard</h2><p className="muted">Saved on this device.</p></div>
         <div className="head-actions">
-          <button type="button" className="btn btn-ghost" id="seedBtn" onClick={actions.onSeed}><Icon name="database" /> Load sample bookings</button>
           <button type="button" className="btn btn-ghost" id="clearAllBtn" disabled={!bookings.length} onClick={actions.onClear}><Icon name="trash" /> Clear bookings</button>
         </div>
       </div>

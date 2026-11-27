@@ -84,7 +84,7 @@ export default function SignIn({ onSignIn, onCancel, returnFocus, adminAttempts 
   }
 
   return (
-    <div className="auth" id="authScreen" role="dialog" aria-modal="true" aria-labelledby="authLead" aria-describedby="demoNotice" onKeyDown={keyDown}>
+    <div className="auth" id="authScreen" role="dialog" aria-modal="true" aria-labelledby="authLead" onKeyDown={keyDown}>
       <div className="auth-bg" id="authBg" style={{ backgroundImage: HERO_BACKGROUND }} />
       <div className="auth-card" id="authCard" ref={card}>
         <button type="button" className="btn btn-ghost btn-sm auth-back" onClick={onCancel}><Icon name="arrow-left" /> Continue browsing</button>
@@ -119,7 +119,6 @@ export default function SignIn({ onSignIn, onCancel, returnFocus, adminAttempts 
           </div>
           <button type="submit" className="btn btn-block">Sign in</button>
         </form>
-        <p className="demo-hint" id="demoNotice">Demo only. Use sample details; bookings stay in this browser.</p>
       </div>
     </div>
   )

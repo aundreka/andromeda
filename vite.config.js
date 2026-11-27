@@ -6,7 +6,9 @@ function localChatApi(env) {
   return {
     name: 'local-chat-api',
     configureServer(server) {
-      if (env.ANTHROPIC_API_KEY) process.env.ANTHROPIC_API_KEY = env.ANTHROPIC_API_KEY
+      // `claude_api` is accepted for local use; hosting needs ANTHROPIC_API_KEY
+      const key = env.ANTHROPIC_API_KEY || env.claude_api
+      if (key) process.env.ANTHROPIC_API_KEY = key
       server.middlewares.use('/api/chat', async (req, res) => {
         const { default: handler } = await server.ssrLoadModule('/api/chat.js')
         handler(req, res)

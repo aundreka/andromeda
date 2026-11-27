@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { fmtDate, getRoute } from './domain.js'
-import { averageRating, REVIEW_MAX, reviewError, SAMPLE_REVIEWS } from './reviews.js'
+import { averageRating, FEATURED_REVIEWS, REVIEW_MAX, reviewError } from './reviews.js'
 import { Icon } from './ui.jsx'
 
 const RATING_LABELS = ['', 'Poor', 'Fair', 'Good', 'Very good', 'Excellent']
@@ -17,7 +17,7 @@ export function Stars({ rating }) {
 function ReviewCard({ review, index }) {
   return (
     <article className="review" style={{ '--i': index % 3 }}>
-      <div className="review-top"><Stars rating={review.rating} />{review.sample && <span className="review-tag">Sample</span>}</div>
+      <div className="review-top"><Stars rating={review.rating} /></div>
       <p className="review-text">{review.text}</p>
       <footer><strong>{review.name}</strong><span>{getRoute(review.routeId)?.name} · {fmtDate(review.createdAt.slice(0, 10)).replace(/^\w+, /, '')}</span></footer>
       {review.reply && <p className="review-reply"><strong>Andromeda replied</strong>{review.reply.text}</p>}
@@ -27,7 +27,7 @@ function ReviewCard({ review, index }) {
 
 export function ReviewList({ reviews }) {
   const [expanded, setExpanded] = useState(false)
-  const all = [...reviews.filter(review => review.status !== 'pending'), ...SAMPLE_REVIEWS]
+  const all = [...reviews.filter(review => review.status !== 'pending'), ...FEATURED_REVIEWS]
   const shown = expanded ? all : all.slice(0, PAGE)
   return (
     <>
