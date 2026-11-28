@@ -80,7 +80,7 @@ export function ReviewForm({ bookings, reviews, onSubmit }) {
           {[1, 2, 3, 4, 5].map(star => (
             <label key={star} className={star <= rating ? 'on' : ''} title={RATING_LABELS[star]}>
               <input type="radio" name="rating" className="sr-only" value={star} checked={rating === star} onChange={() => setRating(star)} />
-              <Icon name="star" /><span className="sr-only">{star} — {RATING_LABELS[star]}</span>
+              <Icon name="star" /><span className="sr-only">{star}: {RATING_LABELS[star]}</span>
             </label>
           ))}
           <span className="star-label" aria-hidden="true">{RATING_LABELS[rating]}</span>

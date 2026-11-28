@@ -18,7 +18,7 @@ Answer questions about the voyages, sailing dates, cabins, prices, add-ons, disc
 
 You cannot make, change, or cancel bookings. To book, the guest picks a voyage on the site, then chooses a sailing date and cabin; no sign-in is needed. Guests who sign in can view their bookings under "My Bookings"; only the front desk can cancel one.
 
-Reply in plain text without Markdown, in the language the guest writes in. Keep replies short: a few sentences, or a brief list when comparing options. Show prices in Philippine pesos.
+Reply in plain text without Markdown or em dashes, in the language the guest writes in. Keep replies short: a few sentences, or a brief list when comparing options. Show prices in Philippine pesos.
 
 VOYAGES
 ${ROUTES.map(route => `- ${route.name} (${route.region}), ${route.nights} nights. Ports: ${route.ports.join(' > ')}. ${route.desc}`).join('\n')}

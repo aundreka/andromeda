@@ -29,7 +29,7 @@ export const openSailings = (route, catalog) => allSailings(route, catalog).filt
 export const activeVouchers = catalog => Object.fromEntries(Object.entries(catalog.vouchers).filter(([, voucher]) => voucher.active))
 
 export function voucherError(code, type, amount, catalog) {
-  if (!/^[A-Z0-9]{3,16}$/.test(code)) return 'Use 3–16 letters or numbers for the code.'
+  if (!/^[A-Z0-9]{3,16}$/.test(code)) return 'Use 3 to 16 letters or numbers for the code.'
   if (Object.hasOwn(catalog.vouchers, code)) return 'That code already exists.'
   if (!Number.isFinite(amount) || amount <= 0) return 'Enter a discount amount above zero.'
   if (type === 'percent' && amount > 90) return 'Percent discounts can be 90% at most.'

@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { activeVouchers, openSailings, voucherLabel } from './catalog.js'
-import { ADDONS, CABINS, MAX_PAX, PHOTOS, ROUTES, STEP_NAMES, addDays, calculate, fmt, fmtDate, getAddon, getCabin, getRoute, plural, remaining, validateBooking } from './domain.js'
+import { ADDONS, CABINS, MAX_PAX, PHOTOS, ROUTES, STEP_NAMES, addDays, calculate, fmt, fmtDate, getAddon, getCabin, getRoute, plural, remaining, toDate, validateBooking } from './domain.js'
 import { Breakdown, Empty, FieldError, Highlight, Icon, Photo, Search } from './ui.jsx'
 import Receipt from './Receipt.jsx'
 
@@ -38,7 +39,10 @@ function Progress({ step, onStep }) {
   )
 }
 
-function RouteCards({ query, selected, onSelect, onClear, error }) {
+const price = amount => fmt(amount).replace('.00', '')
+const dayPart = (day, options) => toDate(day).toLocaleDateString('en-PH', options)
+
+function RouteCards({ query, selected, sailings, onSelect, onClear, error }) {
   const tokens = query.toLowerCase().split(/\s+/).filter(Boolean)
   const routes = ROUTES.filter(route => {
     const text = [route.name, route.region, ...route.ports, `${route.nights} nights`, `${route.nights}-night`].join(' ').toLowerCase()
@@ -51,23 +55,31 @@ function RouteCards({ query, selected, onSelect, onClear, error }) {
       </p>
       <div className="route-grid" id="routeGrid" role="group" aria-label="Voyages" tabIndex={-1}
         aria-invalid={error ? true : undefined} aria-describedby="routeGrid-error">
-        {routes.map(route => (
-          <button key={route.id} type="button" className={`route-card${selected === route.id ? ' selected' : ''}`}
-            data-route={route.id} aria-pressed={selected === route.id} onClick={() => onSelect(route.id)}>
-            <div className="route-art" style={{ '--c1': route.colors[0], '--c2': route.colors[1] }}>
-              <Photo file={route.photo} width={640} alt={route.name} />
-              <span className="nights"><Icon name="moon" /> {route.nights} NIGHTS</span>
-              {selected === route.id && <span className="selected-flag"><Icon name="check" /> Selected</span>}
-            </div>
-            <div className="route-info">
-              <span className="region"><Highlight text={route.region} tokens={tokens} /></span>
-              <h4><Highlight text={route.name} tokens={tokens} /></h4>
-              <p className="ports"><Highlight text={route.ports.join(' → ')} tokens={tokens} /></p>
-              <p className="desc">{route.desc}</p>
-              <p className="from">From <strong>{fmt(CABINS[0].rate * route.nights)}</strong> per guest</p>
-            </div>
-          </button>
-        ))}
+        {routes.map(route => {
+          const dates = sailings(route)
+          return (
+            <button key={route.id} type="button" className={`route-card${selected === route.id ? ' selected' : ''}`}
+              data-route={route.id} aria-pressed={selected === route.id} onClick={() => onSelect(route.id)}>
+              <div className="route-art" style={{ '--c1': route.colors[0], '--c2': route.colors[1] }}>
+                <Photo file={route.photo} width={640} alt="" />
+                <span className="nights"><Icon name="moon" /> {plural(route.nights, 'night')}</span>
+              </div>
+              <div className="route-info">
+                <span className="region"><Highlight text={route.region} tokens={tokens} /></span>
+                <h4><Highlight text={route.name} tokens={tokens} /></h4>
+                <ol className="itinerary" aria-label="Ports of call">
+                  {route.ports.map((port, i) => <li key={i}><Highlight text={port} tokens={tokens} /></li>)}
+                </ol>
+                <p className="desc">{route.desc}</p>
+                <p className="route-meta"><Icon name="calendar" /> {dates.length ? `${plural(dates.length, 'sailing')}, next ${dayPart(dates[0], { month: 'short', day: 'numeric' })}` : 'No sailings open'}</p>
+              </div>
+              <div className="route-price">
+                <small>From</small><strong>{price(CABINS[0].rate * route.nights)}</strong><small>per guest</small>
+                <span className="btn btn-sm">{selected === route.id ? <><Icon name="check" /> Selected</> : 'Select'}</span>
+              </div>
+            </button>
+          )
+        })}
       </div>
       <FieldError id="routeGrid" error={error} />
       {!routes.length && <Empty icon="search" title="No cruises found">
@@ -77,22 +89,47 @@ function RouteCards({ query, selected, onSelect, onClear, error }) {
   )
 }
 
-function SailingDates({ route, dates, selected, onChange, error }) {
+function SailingDates({ route, dates, selected, bookings, onChange, error }) {
   return (
     <fieldset className="sailing-picker">
-      <legend>Sailing date</legend>
+      <legend className="sr-only">Sailing date</legend>
       <div className="sailing-grid" id="departDate" role="group" aria-label="Sailing dates" tabIndex={-1}
         aria-invalid={error ? true : undefined} aria-describedby="departDate-error">
         {!dates.length && <p className="muted small">No sailings are open for this voyage right now.</p>}
-        {dates.map(day => (
-          <label key={day} className="sailing-option">
-            <input type="radio" name="sailing-date" value={day} required checked={selected === day} onChange={() => onChange(day)} />
-            <span><strong>{fmtDate(day)}</strong><small>Returns {fmtDate(addDays(day, route.nights))}</small></span>
-          </label>
-        ))}
+        {dates.map(day => {
+          const left = CABINS.reduce((total, cabin) => total + remaining(bookings, route.id, day, cabin.id), 0)
+          return (
+            <label key={day} className="sailing-option">
+              <input type="radio" name="sailing-date" value={day} required checked={selected === day} onChange={() => onChange(day)} onClick={() => { if (selected === day) onChange(day) }} />
+              <span className="sail-date" aria-hidden="true">
+                <small>{dayPart(day, { month: 'short' })}</small><strong>{dayPart(day, { day: '2-digit' })}</strong><small>{dayPart(day, { weekday: 'short' })}</small>
+              </span>
+              <span className="sail-info">
+                <strong>{fmtDate(day)}</strong>
+                <small>Returns {fmtDate(addDays(day, route.nights))}</small>
+                <small className={`avail ${left === 0 ? 'out' : left <= 12 ? 'low' : ''}`}>{left === 0 ? 'Sold out' : `${plural(left, 'place')} left`}</small>
+              </span>
+            </label>
+          )
+        })}
       </div>
       <FieldError id="departDate" error={error} />
     </fieldset>
+  )
+}
+
+// One part of step 1. Finished parts fold down to a single row so the next choice is already in view.
+function Pick({ id, number, title, state, summary, onChange, children }) {
+  return (
+    <section className={`pick ${state}`} id={`pick-${id}`}>
+      <h3 className="pick-title"><span className="pick-num">{state === 'done' ? <Icon name="check" /> : number}</span> {title}</h3>
+      {state === 'open' && <div className="pick-body">{children}</div>}
+      {state === 'done' && <div className="chosen">
+        {summary.photo && <span className="chosen-ph"><Photo file={summary.photo} width={240} alt="" /></span>}
+        <div className="chosen-text"><strong>{summary.title}</strong><span>{summary.detail}</span></div>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onChange} aria-label={`Change ${title.toLowerCase()}`}>Change</button>
+      </div>}
+    </section>
   )
 }
 
@@ -115,8 +152,8 @@ function CabinCards({ route, date, selected, bookings, onSelect, error }) {
             <div className="cabin-body">
               <h4>{cabin.name}</h4>
               <p className="desc">{cabin.desc}</p>
-              <p className="rate">{fmt(cabin.rate)}<span>/ night per guest</span></p>
-              {route && <p className="trip">{fmt(cabin.rate * route.nights)} per guest for {plural(route.nights, 'night')}</p>}
+              <p className="rate">{price(cabin.rate)}<span>per guest, per night</span></p>
+              {route && <p className="trip">{price(cabin.rate * route.nights)} per guest for {plural(route.nights, 'night')}</p>}
               <p className={`avail ${availabilityClass}`}>{availability}</p>
             </div>
           </button>
@@ -137,10 +174,10 @@ function FullSummary({ route, cabin, draft, fare }) {
               <h4>{route.name}</h4>
               <p>{route.ports.join(' → ')}</p>
               <dl>
-                <dt>Departure</dt><dd>{draft.date ? fmtDate(draft.date) : '—'}</dd>
+                <dt>Departure</dt><dd>{draft.date ? fmtDate(draft.date) : 'Not chosen'}</dd>
                 <dt>Duration</dt><dd>{plural(route.nights, 'night')}</dd>
-                <dt>Cabin</dt><dd>{cabin?.name || '—'}</dd>
-                <dt>Guests</dt><dd>{draft.pax || '—'}</dd>
+                <dt>Cabin</dt><dd>{cabin?.name || 'Not chosen'}</dd>
+                <dt>Guests</dt><dd>{draft.pax || 1}</dd>
               </dl>
             </div>
             {draft.date && cabin ? <Breakdown fare={fare} /> : <p className="muted small">Select a sailing and cabin to see the total.</p>}
@@ -156,6 +193,7 @@ export default function Booking({ catalog, draft, setDraft, bookings, notify, on
   const [query, setQuery] = useState('')
   const [errors, setErrors] = useState({})
   const [voucherInput, setVoucherInput] = useState('')
+  const [editing, setEditing] = useState(null)
   const heading = useRef(null)
   const previousStep = useRef(draft.step)
   const { step, routeId, cabinId, date, pax, addons, pwd, voucher } = draft
@@ -163,6 +201,20 @@ export default function Booking({ catalog, draft, setDraft, bookings, notify, on
   const cabin = getCabin(cabinId)
   const fare = calculate(draft, catalog.vouchers)
   const dates = route ? openSailings(route, catalog) : []
+  // Step 1 shows one choice at a time: the first unanswered one, or the one the guest reopened.
+  const PICKS = ['voyage', 'date', 'cabin']
+  const openPick = editing || (!route ? 'voyage' : !date ? 'date' : 'cabin')
+  const previousPick = useRef(openPick)
+  const pickState = (id, answered) => openPick === id ? 'open' : answered ? 'done' : 'waiting'
+
+  useEffect(() => {
+    if (previousPick.current === openPick) return
+    previousPick.current = openPick
+    if (step !== 1) return
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const above = PICKS[Math.max(0, PICKS.indexOf(openPick) - 1)]
+    document.getElementById(`pick-${above}`)?.scrollIntoView({ behavior: reduceMotion ? 'instant' : 'smooth', block: 'start' })
+  })
 
   useEffect(() => {
     if (previousStep.current === step) return
@@ -199,9 +251,13 @@ export default function Booking({ catalog, draft, setDraft, bookings, notify, on
     const nextErrors = validateBooking(draft, bookings, dates)
     const items = Object.entries(nextErrors)
     if (items.length) {
-      setErrors(nextErrors)
+      flushSync(() => {
+        setEditing(null)
+        setErrors(nextErrors)
+      })
       const [id, message] = items[0]
       const element = document.getElementById(id)
+      if (!element) return
       const control = element.querySelector('input:not(:disabled), button:not(:disabled)') || element
       control.focus({ preventScroll: true })
       element.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'center' })
@@ -223,6 +279,7 @@ export default function Booking({ catalog, draft, setDraft, bookings, notify, on
     } else {
       update({ date: nextDate })
     }
+    setEditing(null)
   }
 
   function selectCabin(id) {
@@ -298,23 +355,30 @@ export default function Booking({ catalog, draft, setDraft, bookings, notify, on
       <div className={`layout${step >= 3 ? ' no-aside' : ''}`} id="layout">
         <div>
           {step === 1 && <div className="panel" id="step-1">
-            <h2 tabIndex={-1} ref={heading}>Browse voyages</h2>
-            <Search id="routeSearch" label="Search cruises" placeholder="Destination, port, or nights" value={query} onChange={setQuery} />
-            <RouteCards query={query.trim()} selected={routeId} error={errors.routeGrid} onClear={clearRouteSearch} onSelect={id => {
-              onSelectRoute(id)
-              setError('routeGrid', '')
-              setError('departDate', '')
-              setError('cabinGrid', '')
-            }} />
-            {route && <SailingDates route={route} dates={dates} selected={date} onChange={changeDate} error={errors.departDate} />}
-            {route && date && <>
-              <h3 className="section-title"><Icon name="bed" /> Cabin class</h3>
-              <CabinCards route={route} date={date} selected={cabinId} bookings={bookings} error={errors.cabinGrid} onSelect={id => {
-                selectCabin(id)
-                setError('cabinGrid', '')
+            <h2 tabIndex={-1} ref={heading}>Plan your voyage</h2>
+            <Pick id="voyage" number={1} title="Voyage" state={pickState('voyage', !!route)} onChange={() => setEditing('voyage')}
+              summary={route && { photo: route.photo, title: route.name, detail: `${plural(route.nights, 'night')} · ${route.ports.join(' → ')}` }}>
+              <Search id="routeSearch" label="Search cruises" placeholder="Destination, port, or nights" value={query} onChange={setQuery} />
+              <RouteCards query={query.trim()} selected={routeId} sailings={item => openSailings(item, catalog)} error={errors.routeGrid} onClear={clearRouteSearch} onSelect={id => {
+                onSelectRoute(id)
+                setEditing(null)
+                setErrors({})
               }} />
-              <FieldError id="cabinGrid" error={errors.cabinGrid} />
-            </>}
+            </Pick>
+            <Pick id="date" number={2} title="Sailing date" state={route ? pickState('date', !!date) : 'waiting'} onChange={() => setEditing('date')}
+              summary={route && date && { title: fmtDate(date), detail: `Returns ${fmtDate(addDays(date, route.nights))}` }}>
+              {route && <SailingDates route={route} dates={dates} selected={date} bookings={bookings} onChange={changeDate} error={errors.departDate} />}
+            </Pick>
+            <Pick id="cabin" number={3} title="Cabin" state={route && date ? pickState('cabin', !!cabin) : 'waiting'} onChange={() => setEditing('cabin')}
+              summary={route && cabin && { photo: cabin.photo, title: cabin.name, detail: `${price(cabin.rate * route.nights)} per guest for ${plural(route.nights, 'night')}` }}>
+              {route && date && <>
+                <CabinCards route={route} date={date} selected={cabinId} bookings={bookings} error={errors.cabinGrid} onSelect={id => {
+                  selectCabin(id)
+                  setError('cabinGrid', '')
+                }} />
+                <FieldError id="cabinGrid" error={errors.cabinGrid} />
+              </>}
+            </Pick>
           </div>}
 
           {step === 2 && <div className="panel" id="step-2">

@@ -13,19 +13,19 @@ export const PHOTOS = {
    DATA
    ========================================================= */
 export const ROUTES = [
-  { id:'MNL-CRN', name:'Manila – Coron', region:'Palawan', ports:['Manila','Coron'], nights:3,
+  { id:'MNL-CRN', name:'Manila to Coron', region:'Palawan', ports:['Manila','Coron'], nights:3,
     desc:'Shipwreck dives, Kayangan Lake, and towering limestone cliffs.',
     colors:['#1f5f8b','#0d2440'], photo:'Cayangan Lake, Coron Islands, Philippnes - panoramio.jpg', dates:['2026-12-05','2026-12-19','2027-01-09','2027-01-30','2027-02-20'] },
-  { id:'MNL-ENI', name:'Manila – El Nido', region:'Palawan', ports:['Manila','El Nido'], nights:4,
+  { id:'MNL-ENI', name:'Manila to El Nido', region:'Palawan', ports:['Manila','El Nido'], nights:4,
     desc:'Island hopping through the hidden lagoons of Bacuit Bay.',
     colors:['#147a7a','#0b2a3a'], photo:'Island lagoon in Bacuit Bay, El Nido, Palawan, Philippines.jpg', dates:['2026-12-12','2026-12-26','2027-01-16','2027-02-06','2027-02-27'] },
-  { id:'CEB-BHL', name:'Cebu – Bohol', region:'Visayas', ports:['Cebu','Bohol'], nights:2,
+  { id:'CEB-BHL', name:'Cebu to Bohol', region:'Visayas', ports:['Cebu','Bohol'], nights:2,
     desc:'The Chocolate Hills, tarsiers, and Panglao’s white sand.',
     colors:['#8a5a2b','#2a1a12'], photo:'Chocolate Hills - edit.jpg', dates:['2026-12-04','2026-12-11','2026-12-18','2027-01-08','2027-01-22'] },
-  { id:'BTG-BCY', name:'Batangas – Boracay', region:'Aklan', ports:['Batangas','Boracay'], nights:3,
+  { id:'BTG-BCY', name:'Batangas to Boracay', region:'Aklan', ports:['Batangas','Boracay'], nights:3,
     desc:'White Beach sunsets, paraw sailing, and island nightlife.',
     colors:['#b5523b','#2b1030'], photo:'Sailing into The Sunset, Boracay, Philippines.jpg', dates:['2026-12-10','2026-12-28','2027-01-14','2027-02-04','2027-02-18'] },
-  { id:'MNL-LOOP', name:'Manila – Puerto Princesa – Coron Loop', region:'Palawan', ports:['Manila','Puerto Princesa','Coron','Manila'], nights:5,
+  { id:'MNL-LOOP', name:'Palawan Grand Loop', region:'Palawan', ports:['Manila','Puerto Princesa','Coron','Manila'], nights:5,
     desc:'The Underground River and Coron’s reefs in one grand voyage.',
     colors:['#3b4f9c','#120f33'], photo:'Jungle lake at the entrance to Puerto Princesa Subterranean River Cave, Palawan, Philippines.jpg', dates:['2026-12-14','2027-01-04','2027-01-25','2027-02-15'] }
 ];
@@ -107,7 +107,7 @@ export function validateBooking(draft, bookings, dates) {
   if (draft.step === 3 && draft.pwd) {
     const id = draft.pwdId.trim()
     if (!id) errors.pwdId = 'Enter the PWD ID number to claim the discount.'
-    else if (!/^[A-Za-z0-9-]{4,20}$/.test(id)) errors.pwdId = 'Use 4–20 letters, numbers, or dashes.'
+    else if (!/^[A-Za-z0-9-]{4,20}$/.test(id)) errors.pwdId = 'Use 4 to 20 letters, numbers, or dashes.'
   }
   return errors
 }

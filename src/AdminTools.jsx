@@ -37,7 +37,7 @@ export function TrendChart({ buckets }) {
   const [active, setActive] = useState(null)
   const max = niceMax(Math.max(...buckets.map(bucket => bucket.revenue), 0))
   const total = buckets.reduce((sum, bucket) => sum + bucket.revenue, 0)
-  const label = bucket => bucket.start === bucket.end ? shortDate(bucket.start) : `${shortDate(bucket.start)} – ${shortDate(bucket.end)}`
+  const label = bucket => bucket.start === bucket.end ? shortDate(bucket.start) : `${shortDate(bucket.start)} to ${shortDate(bucket.end)}`
   const marks = [...new Set([0, Math.floor((buckets.length - 1) / 2), buckets.length - 1])]
   const shown = active === null ? null : buckets[active]
   return (
@@ -150,7 +150,7 @@ export function ManifestSheet({ route, date, rows }) {
           <thead><tr><th>Cabin</th><th>Lead guest</th><th>Mobile</th><th>Guests</th><th>Add-ons</th><th>PWD</th><th>Reference</th></tr></thead>
           <tbody>{rows.map(booking => <tr key={booking.ref}>
             <td>{booking.cabinName}</td><td>{booking.guest.name}</td><td className="nowrap">{booking.guest.phone}</td><td>{booking.pax}</td>
-            <td>{booking.addons.map(addon => addon.name).join(', ') || '—'}</td><td>{booking.pwd ? 'Yes' : '—'}</td><td className="ref">{booking.ref}</td>
+            <td>{booking.addons.map(addon => addon.name).join(', ') || 'None'}</td><td>{booking.pwd ? 'Yes' : 'No'}</td><td className="ref">{booking.ref}</td>
           </tr>)}</tbody>
         </table>
       </div>

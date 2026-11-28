@@ -37,7 +37,8 @@ function readSession() {
 function readBookings(raw) {
   try {
     const value = JSON.parse(raw === undefined ? localStorage.getItem(STORAGE_KEY) : raw)
-    return Array.isArray(value) ? value : []
+    // voyage names follow the current list, so bookings saved under an older name stay consistent
+    return Array.isArray(value) ? value.map(booking => ({ ...booking, routeName: getRoute(booking.routeId)?.name || booking.routeName })) : []
   } catch {
     return []
   }
@@ -70,7 +71,7 @@ function Header({ session, view, scrolled, activeSection, bookingCount, onNaviga
   }, [])
   return (
     <header ref={header} className={`site-header${scrolled ? ' scrolled' : ''}`}>
-      <a className="brand" href="#home" onClick={onSection} aria-label="Andromeda Royalty Cruise — home">
+      <a className="brand" href="#home" onClick={onSection} aria-label="Andromeda Royalty Cruise, home">
         <span className="logo" aria-hidden="true"><Icon name="brand" className="brand" /></span>
         <div><h1>Andromeda <small>Royalty Cruise</small></h1></div>
       </a>
