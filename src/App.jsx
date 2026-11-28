@@ -537,7 +537,7 @@ export default function App() {
             onAddVoucher: addVoucher, onToggleVoucher: toggleVoucher, onAddSailing: addSailing, onToggleSailing: toggleSailing,
           }} />}
         </main>
-        <Footer />
+        <Footer session={session} goToSection={goToSection} onChooseRoute={id => selectRoute(id, true)} onNavigate={requestAccess} />
       </div>
       {authTarget && <SignIn onSignIn={signIn} onCancel={() => setAuthTarget(null)} returnFocus={authTarget.trigger} adminAttempts={adminAttempts} />}
       {!authTarget && <Chat session={session} bookings={guestBookings} catalog={catalog} />}

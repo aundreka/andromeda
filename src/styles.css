@@ -227,11 +227,12 @@ main>section:not(.hidden),#view-home:not(.hidden){animation:fadeIn 420ms ease bo
 .reveal.from-right{transform:translateX(28px)}
 .reveal.zoom{transform:scale(.97)}
 .reveal.in{opacity:1;transform:none}
-.credits{margin:1rem auto 0;max-width:1100px;text-align:left}
-.credits summary{cursor:pointer;font-size:.67rem;text-align:center;color:var(--muted)}
+.credits{text-align:left}
+.credits summary{cursor:pointer;font-size:.67rem;text-align:right;color:#a9c4b8}
+.credits[open]{flex-basis:100%}
 .credits ul{list-style:none;columns:2;gap:2rem;margin-top:1.2rem;font-size:.68rem}
 .credits li{break-inside:avoid;margin-bottom:.4rem;overflow-wrap:anywhere}
-.credits a{color:var(--muted)}
+.credits a{color:#a9c4b8}
 .progress{position:relative;margin:0 auto 2.2rem;max-width:860px}
 .progress-track{
   position:absolute;left:12.5%;right:12.5%;top:21px;height:4px;border-radius:4px;background:var(--surface-strong);
@@ -633,11 +634,25 @@ aside .card h3{display:flex;align-items:center;gap:.5rem}
 
 
 /* Footer and sign-in */
-footer.site-foot{text-align:center;color:var(--muted);font-size:.72rem;padding:3rem var(--gutter);border-top:1px solid var(--line);background:var(--surface-muted)}
-.footer-brand{display:flex;align-items:center;justify-content:center;gap:.8rem;margin-bottom:1rem}
+footer.site-foot{padding:4rem var(--gutter) 1.6rem;background:#113f37;color:#c0d8cc;font-size:.8rem}
+footer.site-foot :focus-visible{outline-color:#d0e6db}
+.foot-top{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1.2fr) minmax(0,.8fr) minmax(0,1.1fr);gap:2.5rem 3rem;padding-bottom:3rem}
+.foot-about p{max-width:34ch;line-height:1.7}
+.foot-ports{display:flex;align-items:center;gap:.5rem;margin-top:.9rem;font-size:.74rem;color:#f2f7f4}
+.foot-ports .icon{flex:none;width:15px;height:15px}
+.foot-col h3{margin-bottom:1rem;font-family:var(--sans);font-size:.64rem;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:#f2f7f4}
+.foot-col ul{list-style:none;display:grid;gap:.15rem}
+.foot-col li a,.foot-col li button{display:inline-flex;align-items:baseline;gap:.6rem;min-height:32px;padding:.2rem 0;border:0;background:none;color:#c0d8cc;font-size:.8rem;text-align:left;text-decoration:none;transition:color var(--quick),transform var(--quick) var(--ease)}
+.foot-col li a:hover,.foot-col li button:hover{color:#fff;transform:translateX(3px)}
+.foot-col li small{font-size:.66rem;color:#8fb0a2;white-space:nowrap}
+.foot-book p{margin-bottom:1.1rem;line-height:1.7}
+.foot-book .btn{background:#d0e6db;border-color:#d0e6db;color:#113f37}
+.foot-book .btn:hover{background:#fff;border-color:#fff}
+.foot-bottom{display:flex;align-items:baseline;justify-content:space-between;gap:.8rem 2rem;flex-wrap:wrap;padding-top:1.4rem;border-top:1px solid rgba(222,239,229,.18);font-size:.7rem;color:#a9c4b8}
+.footer-brand{display:flex;align-items:center;gap:.8rem;margin-bottom:1rem;color:#f2f7f4}
 .footer-brand>.icon{width:24px;height:24px}
 .footer-brand>span{font-family:var(--serif);font-size:2rem}
-.footer-brand>small{font-size:.55rem;letter-spacing:.15em;text-transform:uppercase;border-left:1px solid var(--line);padding-left:.8rem}
+.footer-brand>small{font-size:.55rem;letter-spacing:.15em;text-transform:uppercase;border-left:1px solid rgba(222,239,229,.3);padding-left:.8rem}
 .auth{position:fixed;inset:0;z-index:150;display:grid;grid-template-columns:1.1fr 1fr;align-items:center;background:var(--canvas);overflow:auto}
 .auth-bg{position:absolute;inset:0 47.6% 0 0;background-size:cover;background-position:54% center}
 .auth::before{content:"";position:absolute;inset:0 47.6% 0 0;background:linear-gradient(180deg,rgba(9,35,32,.1),rgba(9,35,32,.8));z-index:1}
@@ -957,6 +972,7 @@ textarea.input{min-height:110px;resize:vertical}
   .user-meta{display:none}
 }
 @media(max-width:960px){
+  .foot-top{grid-template-columns:repeat(2,minmax(0,1fr))}
   .hero-full{grid-template-columns:1fr 1fr}
   .hero-content{padding-top:3rem;padding-bottom:3rem}
   .hero-content h2{font-size:clamp(2.7rem,5.5vw,4rem)}
@@ -1069,6 +1085,9 @@ textarea.input{min-height:110px;resize:vertical}
   .auth-brand{margin-bottom:2rem}
   .auth-lead{font-size:2.5rem}
   .credits ul{columns:1}
+  .credits summary{text-align:left}
+  .foot-top{grid-template-columns:1fr;gap:2rem;padding-bottom:2rem}
+  footer.site-foot{padding-top:3rem}
   .footer-brand{flex-wrap:wrap}
   .toast-stack{top:120px}
   .bar-row{grid-template-columns:minmax(0,100px) 1fr auto;gap:.5rem}

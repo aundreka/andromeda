@@ -117,17 +117,51 @@ const credits = [...new Set([
   ...CABINS.map(cabin => cabin.photo),
 ])]
 
-export function Footer() {
+const HOME_PORTS = [...new Set(ROUTES.map(route => route.ports[0]))]
+
+export function Footer({ session, goToSection, onChooseRoute, onNavigate }) {
+  const admin = session?.role === 'admin'
   return (
     <footer className="site-foot">
-      <div className="footer-brand"><Icon name="brand" /><span>Andromeda</span><small>Royalty Cruise</small></div>
-      <p>© 2026 Andromeda Royalty Cruise</p>
-      <details className="credits">
-        <summary>Photos: Wikimedia Commons · Creative Commons</summary>
-        <ul id="creditList">{credits.map(file => (
-          <li key={file}><a href={COMMONS_PAGE(file)} target="_blank" rel="noopener">{file.replace(/\.(jpe?g|png)$/i, '')}</a></li>
-        ))}</ul>
-      </details>
+      <div className="foot-top">
+        <div className="foot-about">
+          <div className="footer-brand"><Icon name="brand" /><span>Andromeda</span><small>Royalty Cruise</small></div>
+          <p>Boutique island voyages through Palawan, the Visayas, and Boracay.</p>
+          <p className="foot-ports"><Icon name="anchor" /> Sailing from {HOME_PORTS.join(', ')}</p>
+        </div>
+        <nav className="foot-col" aria-label="Voyages">
+          <h3>Voyages</h3>
+          <ul>{ROUTES.map(route => (
+            <li key={route.id}><button type="button" onClick={() => onChooseRoute(route.id)}>{route.name}<small>{route.nights} nights</small></button></li>
+          ))}</ul>
+        </nav>
+        <nav className="foot-col" aria-label="Explore">
+          <h3>Explore</h3>
+          {session ? <ul>
+            <li><button type="button" onClick={() => onNavigate('tour')}>Yacht tour</button></li>
+            <li><button type="button" onClick={() => onNavigate(admin ? 'admin' : 'bookings')}>{admin ? 'Dashboard' : 'My Bookings'}</button></li>
+          </ul> : <ul>
+            <li><a href="#destinations" onClick={goToSection}>Destinations</a></li>
+            <li><a href="#yacht3d" onClick={goToSection}>3D yacht tour</a></li>
+            <li><a href="#onboard" onClick={goToSection}>Life onboard</a></li>
+            <li><a href="#reviews" onClick={goToSection}>Guest reviews</a></li>
+          </ul>}
+        </nav>
+        <div className="foot-col foot-book">
+          <h3>Ready to sail?</h3>
+          <p>Cabins from {fmt(CABINS[0].rate).replace('.00', '')} per guest, per night. Full board included.</p>
+          <a href="#booking" onClick={goToSection} className="btn btn-sm">Book a voyage <Icon name="arrow-right" /></a>
+        </div>
+      </div>
+      <div className="foot-bottom">
+        <p>© 2026 Andromeda Royalty Cruise</p>
+        <details className="credits">
+          <summary>Photos: Wikimedia Commons · Creative Commons</summary>
+          <ul id="creditList">{credits.map(file => (
+            <li key={file}><a href={COMMONS_PAGE(file)} target="_blank" rel="noopener">{file.replace(/\.(jpe?g|png)$/i, '')}</a></li>
+          ))}</ul>
+        </details>
+      </div>
     </footer>
   )
 }
