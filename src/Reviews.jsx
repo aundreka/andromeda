@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { fmtDate, getRoute } from './domain.js'
+import { fmtDate, getRoute, ROUTES } from './domain.js'
 import { averageRating, FEATURED_REVIEWS, REVIEW_MAX, reviewError } from './reviews.js'
 import { Icon } from './ui.jsx'
 
@@ -18,6 +18,7 @@ function ReviewCard({ review, index }) {
   return (
     <article className="review" style={{ '--i': index % 3 }}>
       <div className="review-top"><Stars rating={review.rating} /></div>
+      {review.photo && <img className="review-photo" src={review.photo} alt={`Photo shared by ${review.name}`} loading="lazy" />}
       <p className="review-text">{review.text}</p>
       <footer><strong>{review.name}</strong><span>{getRoute(review.routeId)?.name} · {fmtDate(review.createdAt.slice(0, 10)).replace(/^\w+, /, '')}</span></footer>
       {review.reply && <p className="review-reply"><strong>Andromeda replied</strong>{review.reply.text}</p>}
@@ -34,6 +35,13 @@ export function ReviewList({ reviews }) {
       <div className="review-summary">
         <strong>{averageRating(all).toFixed(1)}</strong>
         <div><Stars rating={averageRating(all)} /><span>{all.length} reviews</span></div>
+        <ul className="review-routes" aria-label="Rating by voyage">
+          {ROUTES.map(route => ({ route, list: all.filter(review => review.routeId === route.id) })).filter(item => item.list.length).map(({ route, list }) => (
+            <li key={route.id}><span>{route.name}</span>
+              <span className="bar" role="img" aria-label={`${averageRating(list).toFixed(1)} out of 5 from ${list.length} reviews`}><span style={{ width: `${averageRating(list) / 5 * 100}%` }} /></span>
+              <strong>{averageRating(list).toFixed(1)}</strong></li>
+          ))}
+        </ul>
       </div>
       <div className="review-grid-list">{shown.map((review, index) => <ReviewCard key={review.id} review={review} index={index} />)}</div>
       {all.length > PAGE && <button type="button" className="text-link review-more" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
@@ -49,6 +57,7 @@ export function ReviewForm({ bookings, reviews, onSubmit }) {
   const [rating, setRating] = useState(0)
   const [text, setText] = useState('')
   const [error, setError] = useState('')
+  const [photo, setPhoto] = useState('')
   const booking = open.find(item => item.ref === ref) || open[0]
 
   if (!booking) {
@@ -60,10 +69,30 @@ export function ReviewForm({ bookings, reviews, onSubmit }) {
     const problem = reviewError({ rating, text })
     setError(problem)
     if (problem) return
-    onSubmit(booking, { rating, text })
+    onSubmit(booking, { rating, text, photo })
+    setPhoto('')
     setRating(0)
     setText('')
     setRef('')
+  }
+
+  // Shrinks the chosen picture in the browser so it stays small enough to keep.
+  function choosePhoto(event) {
+    const file = event.target.files[0]
+    event.target.value = ''
+    if (!file || !file.type.startsWith('image/')) return
+    const image = new Image()
+    image.onload = () => {
+      const scale = Math.min(1, 720 / Math.max(image.width, image.height))
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.round(image.width * scale)
+      canvas.height = Math.round(image.height * scale)
+      canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height)
+      setPhoto(canvas.toDataURL('image/jpeg', 0.72))
+      URL.revokeObjectURL(image.src)
+    }
+    image.onerror = () => setError('That picture couldn’t be read. Try a JPG or PNG.')
+    image.src = URL.createObjectURL(file)
   }
 
   return (
@@ -91,6 +120,11 @@ export function ReviewForm({ bookings, reviews, onSubmit }) {
         <textarea id="reviewText" className="input" rows={4} maxLength={REVIEW_MAX} value={text} aria-describedby="reviewHint"
           onChange={event => setText(event.target.value)} />
         <p className="hint" id="reviewHint">{text.trim().length} / {REVIEW_MAX} · Shown with your first name and last initial.</p>
+      </div>
+      <div className="field review-upload">
+        <label htmlFor="reviewPhoto" className="btn btn-ghost btn-sm"><Icon name="plus" /> {photo ? 'Replace photo' : 'Add a photo'}</label>
+        <input id="reviewPhoto" className="sr-only" type="file" accept="image/*" onChange={choosePhoto} />
+        {photo && <><img src={photo} alt="Your photo" /><button type="button" className="text-link" onClick={() => setPhoto('')}>Remove</button></>}
       </div>
       <p className="field-error" role="alert">{error}</p>
       <button type="submit" className="btn btn-sm">Post review</button>

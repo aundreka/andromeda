@@ -99,7 +99,7 @@ export function EditBookingForm({ booking, bookings, catalog, onChange }) {
   const dates = [...new Set([...openSailings(route, catalog), booking.date])].sort()
   const [values, setValues] = useState({ date: booking.date, cabinId: booking.cabinId, pax: booking.pax })
   const error = editError(booking, values, bookings, dates)
-  const next = error ? null : applyEdit(booking, values, catalog.vouchers)
+  const next = error ? null : applyEdit(booking, values, catalog.vouchers, catalog.pricing)
   const difference = next ? next.breakdown.total - booking.breakdown.total : 0
 
   useEffect(() => {
@@ -193,6 +193,7 @@ function ReviewRow({ review, actions }) {
         <span className={`pill ${pending ? 'pending' : 'ok'}`}>{pending ? 'Pending' : 'Published'}</span>
       </div>
       <p>{review.text}</p>
+      {review.photo && <img className="review-photo small" src={review.photo} alt={`Photo shared by ${review.name}`} />}
       <p className="hint">{routeName(review.routeId)} · {fmtDateTime(review.createdAt)}</p>
       {review.reply && !replying && <p className="mod-reply"><strong>Your reply</strong> {review.reply.text}</p>}
       {replying && <div className="field">

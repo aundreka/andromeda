@@ -113,16 +113,21 @@ export function validateBooking(draft, bookings, dates) {
 }
 
 
-export function calculate(s, vouchers = VOUCHERS){
+// `pricing` holds the admin's rules: a percent adjustment per sailing and an early-booking discount on the fare.
+export function calculate(s, vouchers = VOUCHERS, pricing, now = new Date()){
   const route = getRoute(s.routeId), cabin = getCabin(s.cabinId);
   const pax = Number(s.pax) || 0;
   const nights = route ? route.nights : 0;
-  const rate = cabin ? cabin.rate : 0;
+  const rateAdjust = (s.date && pricing?.sailings?.[`${s.routeId}|${s.date}`]) || 0;
+  const rate = cabin ? round2(cabin.rate * (1 + rateAdjust / 100)) : 0;
 
   const base = rate * nights * pax;
+  const early = pricing?.earlyBird;
+  const earlyPercent = early?.active && s.date && (toDate(s.date) - now) / 864e5 >= early.days ? early.percent : 0;
+  const earlyDiscount = round2(base * earlyPercent / 100);
   const addonsPer = s.addons.reduce((t, id) => t + getAddon(id).price, 0);
   const addonsTotal = addonsPer * pax;
-  const subtotal = base + addonsTotal;
+  const subtotal = base - earlyDiscount + addonsTotal;
 
   const pwdDiscount = s.pwd ? round2(subtotal * PWD_RATE) : 0;
   const afterPwd = subtotal - pwdDiscount;
@@ -135,7 +140,7 @@ export function calculate(s, vouchers = VOUCHERS){
   const portFees = PORT_FEE * pax;
   const total = round2(afterPwd - voucherDiscount + portFees);
 
-  return { rate, nights, pax, base, addonsPer, addonsTotal, subtotal, pwdDiscount,
+  return { rate, rateAdjust, nights, pax, base, earlyPercent, earlyDiscount, addonsPer, addonsTotal, subtotal, pwdDiscount,
            voucherCode:s.voucher, voucherDiscount, portFee:PORT_FEE, portFees, total };
 }
 
@@ -150,7 +155,7 @@ function makeRef(bookings){
   return ref;
 }
 
-export function createBookingRecord(s, createdBy, bookings, vouchers = VOUCHERS){
+export function createBookingRecord(s, createdBy, bookings, vouchers = VOUCHERS, pricing, extra = {}){
   const r = getRoute(s.routeId), c = getCabin(s.cabinId);
   return {
     ref:makeRef(bookings),
@@ -165,14 +170,15 @@ export function createBookingRecord(s, createdBy, bookings, vouchers = VOUCHERS)
     addons:s.addons.map(id => ({ name:getAddon(id).name, price:getAddon(id).price })),
     pwd:s.pwd, pwdId:s.pwd ? s.pwdId.trim() : '',
     voucher:s.voucher,
-    breakdown:calculate(s, vouchers)
+    breakdown:calculate(s, vouchers, pricing),
+    ...extra                                     // rooms and payment
   };
 }
 
 export const freshState = () => ({
   step:1, routeId:null, date:'', cabinId:null,
   name:'', email:'', phone:'', pax:1, addons:[],
-  pwd:false, pwdId:'', voucher:null
+  pwd:false, pwdId:'', voucher:null, room:null
 });
 
 export const getRoute = id => ROUTES.find(r => r.id === id);

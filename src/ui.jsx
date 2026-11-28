@@ -71,6 +71,7 @@ export function Breakdown({ fare }) {
   return (
     <table className="breakdown"><tbody>
       <tr><th scope="row">Base fare<small>{fmt(fare.rate)} × {plural(fare.nights, 'night')} × {plural(fare.pax, 'guest')}</small></th><td>{fmt(fare.base)}</td></tr>
+      {fare.earlyDiscount > 0 && <tr className="discount"><th scope="row">Early booking ({fare.earlyPercent}%)</th><td>−{fmt(fare.earlyDiscount)}</td></tr>}
       {fare.addonsTotal > 0 && <tr><th scope="row">Add-ons<small>{fmt(fare.addonsPer)} × {plural(fare.pax, 'guest')}</small></th><td>{fmt(fare.addonsTotal)}</td></tr>}
       <tr className="subtotal"><th scope="row">Subtotal</th><td>{fmt(fare.subtotal)}</td></tr>
       {fare.pwdDiscount > 0 && <tr className="discount"><th scope="row">PWD discount (20%)</th><td>−{fmt(fare.pwdDiscount)}</td></tr>}
@@ -112,7 +113,7 @@ export function Dialog({ options, onClose }) {
     const previous = document.activeElement
     document.body.classList.add('modal-open')
     const initial = danger ? cancel : confirm
-    initial.current.focus()
+    initial.current?.focus()
     return () => {
       document.body.classList.remove('modal-open')
       if (previous?.isConnected && !document.activeElement?.closest('#authScreen')) previous.focus()
@@ -140,7 +141,7 @@ export function Dialog({ options, onClose }) {
         <h3 id="modalTitle">{options.title}</h3>
         <div className="modal-body" id="modalBody">{options.content}</div>
         <div className="modal-actions">
-          <button ref={cancel} type="button" className="btn btn-ghost" id="modalCancel" onClick={onClose}>{options.cancelText || 'Cancel'}</button>
+          {!options.info && <button ref={cancel} type="button" className="btn btn-ghost" id="modalCancel" onClick={onClose}>{options.cancelText || 'Cancel'}</button>}
           <button ref={confirm} type="button" className={`btn${danger ? ' btn-danger' : ''}`} id="modalConfirm" onClick={() => {
             if (!options.keepOpen) onClose()
             options.onConfirm?.()

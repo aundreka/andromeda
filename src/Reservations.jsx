@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { inRange, resolveRange, toCsv, today, trend } from './admin.js'
+import { CheckIn, OccupancyCalendar, PricingSettings } from './AdminExtras.jsx'
 import { ActivityLog, Alerts, DateRange, Manifest, ReviewModeration, Settings, TrendChart } from './AdminTools.jsx'
 import { bookedBy, CABINS, fmt, fmtDate, getRoute, plural, remaining, ROUTES, toDate } from './domain.js'
 import { ReviewForm, ReviewList } from './Reviews.jsx'
@@ -9,7 +10,7 @@ function BookingStatus({ booking }) {
   return <span className={`pill ${booking.status === 'Cancelled' ? 'cancel' : 'ok'}`}>{booking.status}</span>
 }
 
-export function MyBookings({ visible, bookings, onStart, onView, reviews, onReview }) {
+export function MyBookings({ visible, bookings, onStart, onView, reviews, onReview, onCancel, onChangeDate }) {
   const [search, setSearch] = useState('')
   const query = search.trim()
   const normalized = query.toLowerCase()
@@ -44,9 +45,15 @@ export function MyBookings({ visible, bookings, onStart, onView, reviews, onRevi
             <div><div className="ref"><Highlight text={booking.ref} tokens={tokens} /></div><div className="sub"><Highlight text={booking.guest.name} tokens={tokens} /></div></div>
             <div><div>{booking.routeName}</div><div className="sub">{fmtDate(booking.date)} · {booking.cabinName} · {plural(booking.pax, 'guest')}</div></div>
             <div className="amt">{fmt(booking.breakdown.total)}</div>
-            <div><BookingStatus booking={booking} /></div>
+            <div><BookingStatus booking={booking} />
+              {booking.payment?.status === 'Unpaid' && !cancelled && <div className="sub">Pay at the pier</div>}
+              {booking.refund && <div className="sub">Refund {fmt(booking.refund.amount)}</div>}</div>
             <div className="row-actions">
               <button type="button" className="btn btn-ghost btn-sm" data-action="view" data-ref={booking.ref} onClick={() => onView(booking)}><Icon name="eye" /> View</button>
+              {!cancelled && booking.date >= today() && !booking.checkedInAt && <>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => onChangeDate(booking)}><Icon name="calendar" /> Change date</button>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => onCancel(booking)}><Icon name="x-circle" /> Cancel</button>
+              </>}
             </div>
           </div>
         })}
@@ -72,11 +79,12 @@ function Metrics({ bookings, active }) {
   const guests = active.reduce((total, booking) => total + booking.pax, 0)
   const discounts = active.reduce((total, booking) => total + booking.breakdown.pwdDiscount + booking.breakdown.voucherDiscount, 0)
   const pwdCount = active.filter(booking => booking.pwd).length
+  const refunded = bookings.reduce((total, booking) => total + (booking.refund?.amount || 0), 0)
   const metrics = [
     { icon: 'clipboard', label: 'Active bookings', value: active.length, detail: `${plural(bookings.length, 'booking')} in total` },
     { icon: 'banknote', label: 'Revenue', value: fmt(revenue).replace('.00', ''), detail: `${fmt(discounts).replace('.00', '')} in discounts given` },
     { icon: 'users', label: 'Guests aboard', value: guests, detail: plural(pwdCount, 'PWD booking') },
-    { icon: 'x-circle', label: 'Cancellations', value: cancelled, detail: bookings.length ? `${Math.round(cancelled / bookings.length * 100)}% of all bookings` : 'No bookings yet' },
+    { icon: 'x-circle', label: 'Cancellations', value: cancelled, detail: bookings.length ? `${fmt(refunded).replace('.00', '')} refunded` : 'No bookings yet' },
   ]
   return (
     <div className="kpi-grid" id="kpiGrid">
@@ -159,7 +167,7 @@ function download(name, text) {
   URL.revokeObjectURL(link.href)
 }
 
-function ReservationTable({ bookings, onView, onCancel, onDelete, onEdit, onExport }) {
+function ReservationTable({ bookings, manager, onView, onCancel, onDelete, onEdit, onExport }) {
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
   const [route, setRoute] = useState('')
@@ -201,14 +209,16 @@ function ReservationTable({ bookings, onView, onCancel, onDelete, onEdit, onExpo
                 <td className="voyage">{booking.routeName}<span className="sub">{plural(booking.nights, 'night')}</span></td>
                 <td className="nowrap">{toDate(booking.date).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })}</td>
                 <td>{booking.cabinName}</td><td>{booking.pax}</td>
-                <td className="nowrap"><strong>{fmt(booking.breakdown.total)}</strong></td>
+                <td className="nowrap"><strong>{fmt(booking.breakdown.total)}</strong>
+                  {booking.payment?.status === 'Unpaid' && !cancelled && <span className="sub">Unpaid</span>}
+                  {booking.refund && <span className="sub">Refunded {fmt(booking.refund.amount)}</span>}</td>
                 <td className="nowrap"><span className="by"><Icon name={admin ? 'shield' : 'user'} /> {admin ? 'Front desk' : 'Online'}</span></td>
-                <td><BookingStatus booking={booking} /></td>
+                <td><BookingStatus booking={booking} />{booking.checkedInAt && !cancelled && <span className="sub">Boarded</span>}</td>
                 <td><div className="act">
                   <button type="button" data-admin="view" data-ref={ref} aria-label={`View ${ref}`} title="View receipt" onClick={() => onView(booking)}><Icon name="eye" /></button>
                   <button type="button" data-admin="edit" data-ref={ref} aria-label={`Edit ${ref}`} title="Edit booking" disabled={cancelled} onClick={() => onEdit(booking)}><Icon name="pencil" /></button>
                   <button type="button" data-admin="cancel" data-ref={ref} aria-label={`Cancel ${ref}`} title="Cancel booking" disabled={cancelled} onClick={() => onCancel(booking)}><Icon name="x-circle" /></button>
-                  <button type="button" className="danger" data-admin="delete" data-ref={ref} aria-label={`Delete ${ref}`} title="Delete record" onClick={() => onDelete(booking)}><Icon name="trash" /></button>
+                  {manager && <button type="button" className="danger" data-admin="delete" data-ref={ref} aria-label={`Delete ${ref}`} title="Delete record" onClick={() => onDelete(booking)}><Icon name="trash" /></button>}
                 </div></td>
               </tr>
             })}
@@ -224,10 +234,12 @@ function ReservationTable({ bookings, onView, onCancel, onDelete, onEdit, onExpo
   )
 }
 
-const TABS = [['overview', 'Overview'], ['reservations', 'Reservations'], ['sailings', 'Sailings'], ['reviews', 'Reviews'], ['settings', 'Settings'], ['activity', 'Activity']]
+const ALL_TABS = [['overview', 'Overview'], ['reservations', 'Reservations'], ['checkin', 'Check-in'], ['sailings', 'Sailings'], ['reviews', 'Reviews'], ['settings', 'Settings'], ['activity', 'Activity']]
+const DESK_TABS = ['reservations', 'checkin', 'sailings']
 
-export function Admin({ visible, bookings, reviews, catalog, activity, actions }) {
-  const [tab, setTab] = useState('overview')
+export function Admin({ visible, manager, bookings, reviews, catalog, activity, actions }) {
+  const TABS = manager ? ALL_TABS : ALL_TABS.filter(([id]) => DESK_TABS.includes(id))
+  const [tab, setTab] = useState(TABS[0][0])
   const [range, setRange] = useState({ preset: '30' })
   const resolved = resolveRange(range, bookings)
   const ranged = bookings.filter(booking => inRange(booking, resolved))
@@ -246,9 +258,9 @@ export function Admin({ visible, bookings, reviews, catalog, activity, actions }
   return (
     <section id="view-admin" className={visible ? '' : 'hidden'} role="tabpanel" aria-labelledby="tab-admin">
       <div className="bookings-head">
-        <div><h2>Dashboard</h2><p className="muted">Saved on this device.</p></div>
+        <div><h2>{manager ? 'Dashboard' : 'Front desk'}</h2><p className="muted">Saved on this device.</p></div>
         <div className="head-actions">
-          <button type="button" className="btn btn-ghost" id="clearAllBtn" disabled={!bookings.length} onClick={actions.onClear}><Icon name="trash" /> Clear bookings</button>
+          {manager && <button type="button" className="btn btn-ghost" id="clearAllBtn" disabled={!bookings.length} onClick={actions.onClear}><Icon name="trash" /> Clear bookings</button>}
         </div>
       </div>
       <div className="admin-tabs" role="tablist" aria-label="Dashboard sections" onKeyDown={keyDown}>
@@ -268,13 +280,18 @@ export function Admin({ visible, bookings, reviews, catalog, activity, actions }
             <Alerts bookings={bookings} catalog={catalog} />
           </div>
         </>}
-        {tab === 'reservations' && <ReservationTable bookings={bookings} onView={actions.onView} onCancel={actions.onCancel} onDelete={actions.onDelete} onEdit={actions.onEdit} onExport={actions.onExport} />}
+        {tab === 'checkin' && <CheckIn bookings={bookings} onCheckIn={actions.onCheckIn} />}
+        {tab === 'reservations' && <ReservationTable bookings={bookings} manager={manager} onView={actions.onView} onCancel={actions.onCancel} onDelete={actions.onDelete} onEdit={actions.onEdit} onExport={actions.onExport} />}
         {tab === 'sailings' && <>
+          <OccupancyCalendar bookings={bookings} catalog={catalog} />
           <Occupancy bookings={bookings} active={bookings.filter(booking => booking.status === 'Confirmed')} />
           <Manifest bookings={bookings} catalog={catalog} onPrint={actions.onPrint} />
         </>}
         {tab === 'reviews' && <ReviewModeration reviews={reviews} actions={actions} />}
-        {tab === 'settings' && <Settings catalog={catalog} bookings={bookings} actions={actions} />}
+        {tab === 'settings' && <>
+          <Settings catalog={catalog} bookings={bookings} actions={actions} />
+          <PricingSettings catalog={catalog} bookings={bookings} actions={actions} />
+        </>}
         {tab === 'activity' && <ActivityLog activity={activity} />}
       </div>
     </section>

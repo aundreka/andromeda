@@ -2,7 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { plural } from './domain.js'
 import { FieldError, HERO_BACKGROUND, Icon } from './ui.jsx'
 
-const ADMIN_ACCOUNT = { name: 'admin', password: 'admin' }
+// Staff accounts: the manager sees everything, the front desk handles reservations and boarding.
+const STAFF = {
+  admin: { password: 'admin', session: { role: 'admin', name: 'Admin' } },
+  frontdesk: { password: 'frontdesk', session: { role: 'admin', level: 'desk', name: 'Front desk' } },
+}
 
 export default function SignIn({ onSignIn, onCancel, returnFocus, adminAttempts }) {
   const formName = useRef(null)
@@ -53,7 +57,8 @@ export default function SignIn({ onSignIn, onCancel, returnFocus, adminAttempts 
       return
     }
 
-    if (displayName.toLowerCase() !== ADMIN_ACCOUNT.name) {
+    const staff = STAFF[displayName.toLowerCase()]
+    if (!staff) {
       onSignIn({ role: 'guest', name: displayName })
       return
     }
@@ -66,7 +71,7 @@ export default function SignIn({ onSignIn, onCancel, returnFocus, adminAttempts 
       formPassword.current.select()
       return
     }
-    if (password !== ADMIN_ACCOUNT.password) {
+    if (password !== staff.password) {
       attempts.failed++
       if (attempts.failed === 3) {
         attempts.lockUntil = now + 15000
@@ -80,7 +85,7 @@ export default function SignIn({ onSignIn, onCancel, returnFocus, adminAttempts 
       return
     }
     attempts.failed = 0
-    onSignIn({ role: 'admin', name: 'Admin' })
+    onSignIn(staff.session)
   }
 
   return (

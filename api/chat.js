@@ -16,18 +16,18 @@ const SYSTEM = `You are the guest assistant on the Andromeda Royalty Cruise webs
 
 Answer questions about the voyages, sailing dates, cabins, prices, add-ons, discounts, and how booking works on this site. Use only the facts below. If something is not covered here, say you don't have that information rather than guessing. Politely decline topics unrelated to the cruise.
 
-You cannot make, change, or cancel bookings. To book, the guest picks a voyage on the site, then chooses a sailing date and cabin; no sign-in is needed. Guests who sign in can view their bookings under "My Bookings"; only the front desk can cancel one.
+You cannot confirm, change, or cancel bookings, but you can set one up. When the guest asks you to book or reserve and has named a voyage, call start_booking with exactly what they told you, leaving out anything they did not say, and tell them in one or two sentences that the booking form is filled in for them to review, add their details and pay. Do not call it for general questions. To book by hand, the guest picks a voyage on the site, then chooses a sailing date and cabin; no sign-in is needed. Guests who sign in can view their bookings under "My Bookings"; only the front desk can cancel one.
 
 Reply in plain text without Markdown or em dashes, in the language the guest writes in. Keep replies short: a few sentences, or a brief list when comparing options. Show prices in Philippine pesos.
 
 VOYAGES
-${ROUTES.map(route => `- ${route.name} (${route.region}), ${route.nights} nights. Ports: ${route.ports.join(' > ')}. ${route.desc}`).join('\n')}
+${ROUTES.map(route => `- ${route.name} [id ${route.id}] (${route.region}), ${route.nights} nights. Ports: ${route.ports.join(' > ')}. ${route.desc}`).join('\n')}
 
 CABINS (rate is per guest, per night)
-${CABINS.map(cabin => `- ${cabin.name}: ${peso(cabin.rate)}. ${cabin.desc} ${cabin.capacity} guest places per sailing.`).join('\n')}
+${CABINS.map(cabin => `- ${cabin.name} [id ${cabin.id}]: ${peso(cabin.rate)}. ${cabin.desc} ${cabin.capacity} guest places per sailing.`).join('\n')}
 
 ADD-ONS (per guest, per voyage)
-${ADDONS.map(addon => `- ${addon.name}: ${peso(addon.price)}. ${addon.desc}.`).join('\n')}
+${ADDONS.map(addon => `- ${addon.name} [id ${addon.id}]: ${peso(addon.price)}. ${addon.desc}.`).join('\n')}
 
 PRICING
 - Fare = cabin rate x nights x guests, plus add-ons x guests.
@@ -56,6 +56,24 @@ function offers(catalog) {
     : `${voucher.code} (${peso(Number(voucher.value))} off)`)
   return `OPEN SAILING DATES\n${sailings.join('\n')}\n\nACTIVE VOUCHER CODES\n${vouchers.join(', ') || 'None right now.'}`
 }
+
+// Lets the assistant fill in the booking form. The browser applies it; nothing is booked or paid here.
+const TOOLS = [{
+  name: 'start_booking',
+  description: 'Open the booking form on the site with the guest’s choices filled in. Use it when the guest asks to book or reserve and has named a voyage. The guest still reviews the form, enters their details and pays.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      voyage_id: { type: 'string', enum: ROUTES.map(route => route.id) },
+      date: { type: 'string', description: 'A sailing date from OPEN SAILING DATES for that voyage, as YYYY-MM-DD.' },
+      cabin_id: { type: 'string', enum: CABINS.map(cabin => cabin.id) },
+      guests: { type: 'integer', minimum: 1, maximum: MAX_PAX },
+      addon_ids: { type: 'array', items: { type: 'string', enum: ADDONS.map(addon => addon.id) } },
+    },
+    required: ['voyage_id'],
+  },
+}]
+export const ACTION_MARK = '\u001e'
 
 const hits = new Map()
 
@@ -128,8 +146,10 @@ export default async function handler(req, res) {
       { type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } },
       { type: 'text', text: `Today is ${new Date().toISOString().slice(0, 10)}.\n\n${offers(body.catalog)}\n\n${bookingContext(body.bookings)}` },
     ],
+    tools: TOOLS,
     messages,
   })
+  let spoke = false
   res.on('close', () => {
     if (!res.writableEnded) stream.abort()
   })
@@ -140,6 +160,7 @@ export default async function handler(req, res) {
       res.setHeader('Cache-Control', 'no-store')
       res.setHeader('X-Accel-Buffering', 'no')
     }
+    spoke = true
     res.write(delta)
   })
 
@@ -150,6 +171,11 @@ export default async function handler(req, res) {
       res.setHeader('Content-Type', 'text/plain; charset=utf-8')
     }
     if (message.stop_reason === 'refusal') res.write('Sorry, I can’t help with that. Ask me about our voyages, cabins, or your booking.')
+    const action = message.content.find(block => block.type === 'tool_use' && block.name === 'start_booking')
+    if (action) {
+      if (!spoke) res.write('I’ve filled in the booking form for you. Check the details, add your guest information, and confirm when you’re ready.')
+      res.write(ACTION_MARK + JSON.stringify({ booking: action.input }))
+    }
     res.end()
   } catch (error) {
     if (res.headersSent) return res.end()

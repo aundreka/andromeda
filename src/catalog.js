@@ -6,10 +6,13 @@ export const voucherLabel = voucher => voucher.type === 'percent'
   ? `${Math.round(voucher.value * 100)}% off`
   : `₱${Number(voucher.value).toLocaleString('en-PH')} off`
 
+export const defaultPricing = () => ({ earlyBird: { active: false, days: 60, percent: 10 }, sailings: {} })
+
 // Admin changes are stored on top of the voyages and vouchers defined in domain.js.
 export const defaultCatalog = () => ({
   vouchers: Object.fromEntries(Object.entries(VOUCHERS).map(([code, voucher]) => [code, { ...voucher, active: true }])),
   sailings: {},
+  pricing: defaultPricing(),
 })
 
 export function readCatalog(raw) {
@@ -17,7 +20,10 @@ export function readCatalog(raw) {
   try {
     const value = JSON.parse(raw === undefined ? localStorage.getItem(CATALOG_KEY) : raw)
     if (!value || typeof value !== 'object') return base
-    return { vouchers: { ...base.vouchers, ...value.vouchers }, sailings: value.sailings || {} }
+    return {
+      vouchers: { ...base.vouchers, ...value.vouchers }, sailings: value.sailings || {},
+      pricing: { earlyBird: { ...base.pricing.earlyBird, ...value.pricing?.earlyBird }, sailings: value.pricing?.sailings || {} },
+    }
   } catch {
     return base
   }

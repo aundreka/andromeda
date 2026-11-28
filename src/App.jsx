@@ -2,6 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createPortal, flushSync } from 'react-dom'
 import { ACTIVITY_KEY, ACTIVITY_LIMIT, applyEdit, editError, readActivity, today } from './admin.js'
 import { EditBookingForm } from './AdminTools.jsx'
+import { BoardingPass, CancelTerms, ChangeDateForm, PaymentForm, qrCode } from './Extras.jsx'
+import { assignRooms, CHANGE_FEE, paymentRecord, roomsOf } from './trip.js'
 import Booking, { BookingBanner } from './Booking.jsx'
 import { allSailings, CATALOG_KEY, openSailings, readCatalog, sailingError, voucherError, voucherLabel, withSailing, withVoucher } from './catalog.js'
 import Chat from './Chat.jsx'
@@ -16,6 +18,7 @@ import { useSiteEffects } from './useSiteEffects.js'
 
 const SESSION_KEY = 'andromeda_session_v1'
 const STARTER_KEY = 'andromeda_starter_v1'
+const THEME_KEY = 'andromeda_theme_v1'
 const NAVIGATION = [
   ['destinations', 'Destinations'],
   ['onboard', 'Onboard'],
@@ -23,7 +26,7 @@ const NAVIGATION = [
   ['reviews', 'Reviews'],
   ['booking', 'Reservations'],
 ]
-const RECEIPT_STEPS = ['Checking details', 'Applying discounts', 'Reserving cabin', 'Preparing receipt']
+const RECEIPT_STEPS = ['Checking details', 'Processing payment', 'Reserving cabin', 'Preparing receipt']
 
 function readSession() {
   try {
@@ -58,7 +61,7 @@ function initialBookings() {
   }
 }
 
-function Header({ session, view, scrolled, activeSection, bookingCount, onNavigate, onSection, onSignIn, onSignOut }) {
+function Header({ session, view, scrolled, activeSection, bookingCount, theme, onTheme, onNavigate, onSection, onSignIn, onSignOut }) {
   const header = useRef(null)
   const admin = session?.role === 'admin'
   const bookLabel = session ? 'Browse voyages' : 'Book a Cruise'
@@ -93,10 +96,11 @@ function Header({ session, view, scrolled, activeSection, bookingCount, onNaviga
             <Icon name="box" /> <span>Yacht tour</span>
           </button>}
         </nav>
+        <button type="button" className="icon-btn theme-btn" aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} title={theme === 'dark' ? 'Light mode' : 'Dark mode'} onClick={onTheme}><Icon name={theme === 'dark' ? 'sun' : 'moon'} /></button>
         {!session && <button type="button" className="btn btn-ghost btn-sm" onClick={onSignIn}>Sign in</button>}
         {session && <div className="user-chip" id="userChip">
           <span className="avatar" id="userAvatar"><Icon name={admin ? 'shield' : 'user'} /></span>
-          <div className="user-meta"><strong id="userName">{session.name}</strong><small id="userRole">{admin ? 'Administrator' : 'Guest access'}</small></div>
+          <div className="user-meta"><strong id="userName">{session.name}</strong><small id="userRole">{!admin ? 'Guest access' : session.level === 'desk' ? 'Front desk' : 'Administrator'}</small></div>
           <button type="button" className="icon-btn" id="signOutBtn" aria-label="Sign out" title="Sign out" onClick={onSignOut}><Icon name="log-out" /></button>
         </div>}
       </div>
@@ -141,9 +145,26 @@ export default function App() {
   const [loaderStep, setLoaderStep] = useState(null)
   const authorized = isAuthorized(session)
   const admin = session?.role === 'admin'
+  const manager = admin && session.level !== 'desk'
+  const [theme, setTheme] = useState(() => {
+    try {
+      return localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light'
+    } catch {
+      return 'light'
+    }
+  })
   const guestBookings = bookings.filter(booking => bookedBy(booking) === 'guest')
   const bookingCount = guestBookings.filter(booking => booking.status === 'Confirmed').length
   useSiteEffects(view, setActiveSection, setScrolled, authorized)
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    try {
+      localStorage.setItem(THEME_KEY, theme)
+    } catch {
+      // The choice still applies until the page is reloaded.
+    }
+  }, [theme])
 
   useEffect(() => {
     document.body.classList.toggle('auth-open', !!authTarget)
@@ -303,7 +324,7 @@ export default function App() {
           notify('error', 'Can’t save these changes', problem)
           return
         }
-        const next = applyEdit(booking, values, catalog.vouchers)
+        const next = applyEdit(booking, values, catalog.vouchers, catalog.pricing)
         const changes = [
           values.date !== booking.date && `date ${fmtDate(booking.date)} → ${fmtDate(values.date)}`,
           values.cabinId !== booking.cabinId && `cabin ${booking.cabinName} → ${next.cabinName}`,
@@ -379,6 +400,22 @@ export default function App() {
     if (fromShowcase) requestAccess('book', 'booking')
   }
 
+  // The assistant proposes a booking; only choices that are really open are filled in.
+  function startBooking(choice) {
+    const route = getRoute(choice?.voyage_id)
+    if (!route) return
+    const date = openSailings(route, catalog).includes(choice.date) ? choice.date : ''
+    const pax = Number.isInteger(choice.guests) && choice.guests >= 1 && choice.guests <= 6 ? choice.guests : 1
+    const cabin = date && getCabin(choice.cabin_id)
+    const cabinId = cabin && remaining(latestBookings.current, route.id, date, cabin.id) >= pax ? cabin.id : null
+    const addons = Array.isArray(choice.addon_ids) ? ['dining', 'spa', 'shore', 'wifi'].filter(id => choice.addon_ids.includes(id)) : []
+    setReceipt(null)
+    setWizardKey(current => current + 1)
+    setDraft(current => ({ ...freshState(), name: current.name, email: current.email, phone: current.phone, routeId: route.id, date, cabinId, pax, addons }))
+    navigate(authorized ? 'book' : 'reserve', 'booking')
+    notify('success', 'Booking form filled in', `${route.name}${date ? `, ${fmtDate(date)}` : ''}. Review it and continue.`, 5000)
+  }
+
   function signIn(next) {
     saveSession(next)
     setAuthTarget(null)
@@ -404,7 +441,7 @@ export default function App() {
     })
   }
 
-  function book(draftAtConfirmation) {
+  function book(draftAtConfirmation, payment) {
     const { routeId, date, cabinId, pax } = draftAtConfirmation
     function unavailable() {
       if (remaining(latestBookings.current, routeId, date, cabinId) >= pax) return false
@@ -422,7 +459,8 @@ export default function App() {
       setLoaderStep(null)
       if (unavailable()) return
       const existing = latestBookings.current
-      const booking = createBookingRecord(draftAtConfirmation, session?.role || 'guest', existing, catalog.vouchers)
+      const booking = createBookingRecord(draftAtConfirmation, session?.role || 'guest', existing, catalog.vouchers, catalog.pricing,
+        { rooms: assignRooms(existing, draftAtConfirmation), payment })
       saveBookings([booking, ...existing])
       setReceipt(booking)
       setDraft(current => ({ ...current, step: 4 }))
@@ -434,14 +472,35 @@ export default function App() {
   function confirmBooking() {
     const route = getRoute(draft.routeId)
     const cabin = getCabin(draft.cabinId)
+    const total = calculate(draft, catalog.vouchers, catalog.pricing).total
+    const form = { current: null }
     setDialog({
-      title: 'Confirm reservation?', icon: 'ship', confirmText: 'Confirm booking', cancelText: 'Review',
+      title: 'Payment', icon: 'banknote', keepOpen: true, confirmText: 'Confirm booking', cancelText: 'Review',
       content: <>
-        <p>You’re booking <strong>{route.name}</strong> for <strong>{plural(draft.pax, 'guest')}</strong> in a <strong>{cabin.name}</strong> cabin, sailing on <strong>{fmtDate(draft.date)}</strong>.</p>
-        <div className="modal-total"><span>Total amount</span><strong>{fmt(calculate(draft, catalog.vouchers).total)}</strong></div>
+        <p><strong>{route.name}</strong>, {fmtDate(draft.date)} · {cabin.name} cabin · {plural(draft.pax, 'guest')}</p>
+        <PaymentForm total={total} form={form} />
       </>,
-      onConfirm: () => book(draft),
+      onConfirm: () => {
+        if (!form.current.check()) return
+        const payment = paymentRecord(form.current.method, form.current.fields, total)
+        setDialog(null)
+        book(draft, payment)
+      },
     })
+  }
+
+  function showInfo(title, content) {
+    setDialog({ title, wide: true, info: true, confirmText: 'Close', content })
+  }
+
+  async function printPass(booking) {
+    const qr = await qrCode(booking.ref).catch(() => null)
+    if (qr) {
+      const image = new Image()
+      image.src = qr
+      await image.decode().catch(() => {})
+    }
+    printSheet(<BoardingPass booking={booking} rooms={roomsOf(booking, latestBookings.current)} qr={qr} />)
   }
 
   function printSheet(node) {
@@ -454,25 +513,80 @@ export default function App() {
   function viewBooking(booking) {
     setDialog({
       title: `Receipt ${booking.ref}`, wide: true, keepOpen: true, confirmText: 'Print Receipt', cancelText: 'Close',
-      content: <Receipt booking={booking} />, onConfirm: () => print(booking),
+      content: <>
+        <Receipt booking={booking} />
+        {booking.status === 'Confirmed' && <div className="pass-wrap">
+          <BoardingPass booking={booking} rooms={roomsOf(booking, latestBookings.current)} />
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => printPass(booking)}><Icon name="download" /> Boarding pass (print or save as PDF)</button>
+        </div>}
+      </>,
+      onConfirm: () => print(booking),
     })
   }
 
-  function cancelBooking(booking) {
+  // Staff can adjust the refund; guests get the amount the cancellation terms give them.
+  function cancelBooking(booking, byGuest = false) {
+    const form = { current: null }
     setDialog({
       title: 'Cancel this booking?', icon: 'x-circle', variant: 'danger', confirmText: 'Yes, cancel booking', cancelText: 'Keep booking',
-      content: <>
-        <p>Booking <strong className="code">{booking.ref}</strong> for <strong>{booking.guest.name}</strong> ({booking.routeName}, {fmtDate(booking.date)}) will be cancelled.</p>
-        <p>Its {plural(booking.pax, 'cabin slot')} will be released. This can’t be undone.</p>
-      </>,
+      content: <CancelTerms booking={booking} today={today()} form={form} editable={!byGuest} />,
       onConfirm: () => {
+        const { refund, fee } = form.current
         const cancelledAt = new Date().toISOString()
         saveBookings(latestBookings.current.map(item => item.ref === booking.ref && item.status === 'Confirmed' ?
-          { ...item, status: 'Cancelled', cancelledAt } : item))
-        log('Booking cancelled', `${booking.ref} · ${booking.guest.name}`)
-        notify('warning', 'Booking cancelled', `${booking.ref} was cancelled and its cabin slots were released.`)
+          { ...item, status: 'Cancelled', cancelledAt, refund: { amount: refund, fee, at: cancelledAt } } : item))
+        log('Booking cancelled', `${booking.ref} · ${booking.guest.name} · refund ${fmt(refund)}`)
+        notify('warning', 'Booking cancelled', refund ? `${fmt(refund)} goes back to the original payment method.` : `${booking.ref} was cancelled and its cabin was released.`)
       },
     })
+  }
+
+  function changeBookingDate(booking) {
+    const form = { current: null }
+    const dates = openSailings(getRoute(booking.routeId), catalog)
+    const values = date => ({ date, cabinId: booking.cabinId, pax: booking.pax })
+    setDialog({
+      title: `Change sailing date`, icon: 'calendar', keepOpen: true, confirmText: 'Change date', cancelText: 'Keep current date',
+      content: <ChangeDateForm booking={booking} dates={dates} today={today()} form={form}
+        quote={date => applyEdit(booking, values(date), catalog.vouchers, catalog.pricing)} />,
+      onConfirm: () => {
+        const { date, next } = form.current
+        if (!date) {
+          setDialog(null)
+          return
+        }
+        const problem = editError(booking, values(date), latestBookings.current, dates)
+        if (problem) {
+          notify('error', 'Can’t change to that date', problem)
+          return
+        }
+        setDialog(null)
+        saveBookings(latestBookings.current.map(item => item.ref === booking.ref ? { ...next, changeFee: (booking.changeFee || 0) + CHANGE_FEE } : item))
+        log('Sailing date changed', `${booking.ref} · ${fmtDate(booking.date)} → ${fmtDate(date)} · fee ${fmt(CHANGE_FEE)}`)
+        notify('success', 'Sailing date changed', `${booking.ref} now sails on ${fmtDate(date)}.`)
+      },
+    })
+  }
+
+  function checkIn(booking, boarded) {
+    saveBookings(latestBookings.current.map(item => item.ref === booking.ref ? { ...item, checkedInAt: boarded ? new Date().toISOString() : undefined } : item))
+    log(boarded ? 'Guests checked in' : 'Check-in undone', `${booking.ref} · ${booking.guest.name} · ${plural(booking.pax, 'guest')}`)
+    notify(boarded ? 'success' : 'info', boarded ? 'Checked in' : 'Check-in undone', `${booking.guest.name}, ${plural(booking.pax, 'guest')}`)
+  }
+
+  function setEarlyBird(rule) {
+    const current = catalog.pricing.earlyBird
+    if (rule.active === current.active && rule.days === current.days && rule.percent === current.percent) return
+    saveCatalog({ ...catalog, pricing: { ...catalog.pricing, earlyBird: rule } })
+    log(rule.active ? 'Early booking discount set' : 'Early booking discount turned off', `${rule.percent}% off, ${rule.days} days ahead`)
+    notify('success', rule.active ? 'Early booking discount on' : 'Early booking discount off', `${rule.percent}% off the fare, ${rule.days} days ahead`)
+  }
+
+  function setSailingRate(route, date, percent) {
+    saveCatalog({ ...catalog, pricing: { ...catalog.pricing, sailings: { ...catalog.pricing.sailings, [`${route.id}|${date}`]: percent } } })
+    const change = percent ? `${percent > 0 ? '+' : '−'}${Math.abs(percent)}%` : 'standard fares'
+    log('Sailing price adjusted', `${route.name} · ${fmtDate(date)} · ${change}`)
+    notify('success', 'Sailing price updated', `${route.name}, ${fmtDate(date)}: ${change}`)
   }
 
   function deleteBooking(booking) {
@@ -508,13 +622,13 @@ export default function App() {
   return (
     <>
       <div className={`${authorized || view !== 'book' ? 'in-app-view' : ''} ${admin ? 'is-admin' : ''}`} inert={!!authTarget || !!dialog || loaderStep !== null}>
-        <Header session={session} view={view} scrolled={scrolled} activeSection={activeSection} bookingCount={bookingCount}
+        <Header session={session} view={view} scrolled={scrolled} activeSection={activeSection} bookingCount={bookingCount} theme={theme} onTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
           onNavigate={requestAccess} onSection={goToSection} onSignIn={() => setAuthTarget({ trigger: document.activeElement })} onSignOut={signOut} />
         {!authorized && <Home visible={view === 'book'} goToSection={goToSection} onChooseRoute={id => selectRoute(id, true)} reviews={reviews} />}
         <main>
           <section id="view-book" className={view === 'book' || reserving ? '' : 'hidden'} role="tabpanel" aria-labelledby="tab-book">
             {authorized || reserving ? <div id="booking" className="booking-workspace"><Booking key={wizardKey} catalog={catalog} draft={draft} setDraft={setDraft} bookings={bookings} notify={notify}
-              onSelectRoute={selectRoute} onConfirm={confirmBooking} receipt={receipt} onPrint={print}
+              onSelectRoute={selectRoute} onConfirm={confirmBooking} receipt={receipt} onPrint={print} onPrintPass={printPass} onShow={showInfo}
               onOpenBookings={() => requestAccess(admin ? 'admin' : 'bookings')} admin={admin} signedIn={authorized} onReset={() => {
                 resetWizard()
                 navigate(authorized ? 'book' : 'reserve', 'progress')
@@ -526,21 +640,22 @@ export default function App() {
                 </div>
               </>}
           </section>
-          {authorized && !admin && <MyBookings visible={view === 'bookings'} bookings={guestBookings} onStart={() => requestAccess('book', 'booking')} onView={viewBooking} reviews={reviews} onReview={postReview} />}
+          {authorized && !admin && <MyBookings visible={view === 'bookings'} bookings={guestBookings} onStart={() => requestAccess('book', 'booking')} onView={viewBooking} reviews={reviews} onReview={postReview} onCancel={booking => cancelBooking(booking, true)} onChangeDate={changeBookingDate} />}
           {authorized && <section id="view-tour" className={view === 'tour' ? 'customer-tour' : 'hidden'} role="tabpanel" aria-labelledby="tab-tour">
             <YachtTour goToSection={goToSection} />
           </section>}
-          {admin && <Admin visible={view === 'admin'} bookings={bookings} reviews={reviews} catalog={catalog} activity={activity} actions={{
+          {admin && <Admin visible={view === 'admin'} manager={manager} bookings={bookings} reviews={reviews} catalog={catalog} activity={activity} actions={{
             onClear: clearAll, onView: viewBooking, onCancel: cancelBooking, onDelete: deleteBooking, onEdit: editBooking,
             onExport: count => log('Reservations exported', `${plural(count, 'row')} to CSV`), onPrint: printSheet,
             onApproveReview: approveReview, onReplyReview: replyReview, onDeleteReview: deleteReview,
+            onCheckIn: checkIn, onEarlyBird: setEarlyBird, onSailingRate: setSailingRate,
             onAddVoucher: addVoucher, onToggleVoucher: toggleVoucher, onAddSailing: addSailing, onToggleSailing: toggleSailing,
           }} />}
         </main>
         <Footer session={session} goToSection={goToSection} onChooseRoute={id => selectRoute(id, true)} onNavigate={requestAccess} />
       </div>
       {authTarget && <SignIn onSignIn={signIn} onCancel={() => setAuthTarget(null)} returnFocus={authTarget.trigger} adminAttempts={adminAttempts} />}
-      {!authTarget && <Chat session={session} bookings={guestBookings} catalog={catalog} />}
+      {!authTarget && <Chat session={session} bookings={guestBookings} catalog={catalog} onBooking={startBooking} />}
       <ToastStack toasts={toasts} onClose={closeToast} />
       {dialog && <Dialog options={dialog} onClose={() => setDialog(null)} />}
       {loaderStep !== null && <ReceiptLoader step={loaderStep} />}

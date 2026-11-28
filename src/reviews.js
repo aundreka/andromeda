@@ -35,7 +35,7 @@ export function reviewError({ rating, text }) {
   return ''
 }
 
-export function createReview(booking, { rating, text }) {
+export function createReview(booking, { rating, text, photo }) {
   const [first, ...rest] = booking.guest.name.split(' ')
   const last = rest.at(-1)
   return {
@@ -46,6 +46,7 @@ export function createReview(booking, { rating, text }) {
     rating,
     text: text.trim().replace(/\s+/g, ' '),
     status: 'pending',
+    photo: photo || undefined,
     createdAt: new Date().toISOString(),
   }
 }

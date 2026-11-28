@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { activeVouchers, openSailings, voucherLabel } from './catalog.js'
 import { ADDONS, CABINS, MAX_PAX, PHOTOS, ROUTES, STEP_NAMES, addDays, calculate, fmt, fmtDate, getAddon, getCabin, getRoute, plural, remaining, toDate, validateBooking } from './domain.js'
+import { BoardingPass, CabinPreview, CompareCabins, DeckPlan, Itinerary } from './Extras.jsx'
 import { Breakdown, Empty, FieldError, Highlight, Icon, Photo, Search } from './ui.jsx'
 import Receipt from './Receipt.jsx'
 
@@ -42,7 +43,7 @@ function Progress({ step, onStep }) {
 const price = amount => fmt(amount).replace('.00', '')
 const dayPart = (day, options) => toDate(day).toLocaleDateString('en-PH', options)
 
-function RouteCards({ query, selected, sailings, onSelect, onClear, error }) {
+function RouteCards({ query, selected, sailings, onSelect, onItinerary, onClear, error }) {
   const tokens = query.toLowerCase().split(/\s+/).filter(Boolean)
   const routes = ROUTES.filter(route => {
     const text = [route.name, route.region, ...route.ports, `${route.nights} nights`, `${route.nights}-night`].join(' ').toLowerCase()
@@ -58,7 +59,8 @@ function RouteCards({ query, selected, sailings, onSelect, onClear, error }) {
         {routes.map(route => {
           const dates = sailings(route)
           return (
-            <button key={route.id} type="button" className={`route-card${selected === route.id ? ' selected' : ''}`}
+            <div key={route.id} className="route-item">
+            <button type="button" className={`route-card${selected === route.id ? ' selected' : ''}`}
               data-route={route.id} aria-pressed={selected === route.id} onClick={() => onSelect(route.id)}>
               <div className="route-art" style={{ '--c1': route.colors[0], '--c2': route.colors[1] }}>
                 <Photo file={route.photo} width={640} alt="" />
@@ -78,6 +80,8 @@ function RouteCards({ query, selected, sailings, onSelect, onClear, error }) {
                 <span className="btn btn-sm">{selected === route.id ? <><Icon name="check" /> Selected</> : 'Select'}</span>
               </div>
             </button>
+            <button type="button" className="route-days" onClick={() => onItinerary(route)}><Icon name="map-pin" /> Day by day</button>
+            </div>
           )
         })}
       </div>
@@ -127,6 +131,7 @@ function Pick({ id, number, title, state, summary, onChange, children }) {
       {state === 'done' && <div className="chosen">
         {summary.photo && <span className="chosen-ph"><Photo file={summary.photo} width={240} alt="" /></span>}
         <div className="chosen-text"><strong>{summary.title}</strong><span>{summary.detail}</span></div>
+        {summary.action}
         <button type="button" className="btn btn-ghost btn-sm" onClick={onChange} aria-label={`Change ${title.toLowerCase()}`}>Change</button>
       </div>}
     </section>
@@ -189,7 +194,7 @@ function FullSummary({ route, cabin, draft, fare }) {
 }
 
 
-export default function Booking({ catalog, draft, setDraft, bookings, notify, onSelectRoute, onConfirm, receipt, onPrint, onOpenBookings, onReset, admin, signedIn }) {
+export default function Booking({ catalog, draft, setDraft, bookings, notify, onSelectRoute, onConfirm, receipt, onPrint, onOpenBookings, onReset, admin, signedIn, onPrintPass, onShow }) {
   const [query, setQuery] = useState('')
   const [errors, setErrors] = useState({})
   const [voucherInput, setVoucherInput] = useState('')
@@ -199,7 +204,7 @@ export default function Booking({ catalog, draft, setDraft, bookings, notify, on
   const { step, routeId, cabinId, date, pax, addons, pwd, voucher } = draft
   const route = getRoute(routeId)
   const cabin = getCabin(cabinId)
-  const fare = calculate(draft, catalog.vouchers)
+  const fare = calculate(draft, catalog.vouchers, catalog.pricing)
   const dates = route ? openSailings(route, catalog) : []
   // Step 1 shows one choice at a time: the first unanswered one, or the one the guest reopened.
   const PICKS = ['voyage', 'date', 'cabin']
@@ -274,10 +279,10 @@ export default function Booking({ catalog, draft, setDraft, bookings, notify, on
     setError('departDate', '')
     setError('cabinGrid', '')
     if (cabin && nextDate && !remaining(bookings, routeId, nextDate, cabinId)) {
-      update({ date: nextDate, cabinId: null })
+      update({ date: nextDate, cabinId: null, room: null })
       notify('warning', 'Cabin sold out', `${cabin.name} is full on this date. Please pick another cabin.`)
     } else {
-      update({ date: nextDate })
+      update({ date: nextDate, room: null })
     }
     setEditing(null)
   }
@@ -289,7 +294,7 @@ export default function Booking({ catalog, draft, setDraft, bookings, notify, on
       notify('warning', 'Pick a date first', 'Choose a sailing date to check cabin availability.')
       return
     }
-    update({ cabinId: id })
+    update({ cabinId: id, room: null })
   }
 
   function updatePax(value) {
@@ -334,8 +339,12 @@ export default function Booking({ catalog, draft, setDraft, bookings, notify, on
     update({ voucher: code })
     setVoucherInput('')
     setError('voucherInput', '')
-    const saved = calculate({ ...draft, voucher: code }, catalog.vouchers).voucherDiscount
+    const saved = calculate({ ...draft, voucher: code }, catalog.vouchers, catalog.pricing).voucherDiscount
     notify('success', 'Voucher applied', `${code}: ${voucherLabel(catalog.vouchers[code])}. You save ${fmt(saved)}.`)
+  }
+
+  function showItinerary(item) {
+    onShow(`${item.name}, day by day`, <Itinerary route={item} date={item.id === routeId ? date : ''} />)
   }
 
   function clearRouteSearch() {
@@ -345,7 +354,7 @@ export default function Booking({ catalog, draft, setDraft, bookings, notify, on
 
   const review = step === 3 && route && cabin ? [
     ['Cruise', route.name], ['Departure', fmtDate(date)], ['Return', fmtDate(addDays(date, route.nights))],
-    ['Cabin', cabin.name], ['Guests', pax], ['Add-ons', addons.map(id => getAddon(id).name).join(', ') || 'None'],
+    ['Cabin', cabin.name], ['Cabin number', draft.room || 'Best available'], ['Guests', pax], ['Add-ons', addons.map(id => getAddon(id).name).join(', ') || 'None'],
     ['Lead guest', draft.name], ['Email', draft.email], ['Mobile', draft.phone],
   ] : []
 
@@ -357,9 +366,10 @@ export default function Booking({ catalog, draft, setDraft, bookings, notify, on
           {step === 1 && <div className="panel" id="step-1">
             <h2 tabIndex={-1} ref={heading}>Plan your voyage</h2>
             <Pick id="voyage" number={1} title="Voyage" state={pickState('voyage', !!route)} onChange={() => setEditing('voyage')}
-              summary={route && { photo: route.photo, title: route.name, detail: `${plural(route.nights, 'night')} · ${route.ports.join(' → ')}` }}>
+              summary={route && { photo: route.photo, title: route.name, detail: `${plural(route.nights, 'night')} · ${route.ports.join(' → ')}`,
+                action: <button type="button" className="btn btn-ghost btn-sm" onClick={() => showItinerary(route)}>Itinerary</button> }}>
               <Search id="routeSearch" label="Search cruises" placeholder="Destination, port, or nights" value={query} onChange={setQuery} />
-              <RouteCards query={query.trim()} selected={routeId} sailings={item => openSailings(item, catalog)} error={errors.routeGrid} onClear={clearRouteSearch} onSelect={id => {
+              <RouteCards query={query.trim()} selected={routeId} sailings={item => openSailings(item, catalog)} onItinerary={showItinerary} error={errors.routeGrid} onClear={clearRouteSearch} onSelect={id => {
                 onSelectRoute(id)
                 setEditing(null)
                 setErrors({})
@@ -372,11 +382,22 @@ export default function Booking({ catalog, draft, setDraft, bookings, notify, on
             <Pick id="cabin" number={3} title="Cabin" state={route && date ? pickState('cabin', !!cabin) : 'waiting'} onChange={() => setEditing('cabin')}
               summary={route && cabin && { photo: cabin.photo, title: cabin.name, detail: `${price(cabin.rate * route.nights)} per guest for ${plural(route.nights, 'night')}` }}>
               {route && date && <>
+                <div className="pick-tools">
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => onShow('Compare cabins', <CompareCabins route={route} />)}><Icon name="filter" /> Compare cabins</button>
+                </div>
                 <CabinCards route={route} date={date} selected={cabinId} bookings={bookings} error={errors.cabinGrid} onSelect={id => {
                   selectCabin(id)
                   setError('cabinGrid', '')
                 }} />
                 <FieldError id="cabinGrid" error={errors.cabinGrid} />
+                {cabin && <div className="deck-pick">
+                  <div className="deck-pick-head">
+                    <div><h4>Choose your cabin on the deck plan</h4>
+                      <p>{draft.room ? `Cabin ${draft.room} selected.` : 'Optional. Skip it and we’ll give you the best available.'}{pax > 2 ? ' Larger groups get neighbouring cabins.' : ''}</p></div>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => onShow(`${cabin.name} cabin in 3D`, <CabinPreview cabinId={cabin.id} />)}><Icon name="box" /> See it in 3D</button>
+                  </div>
+                  <DeckPlan bookings={bookings} routeId={routeId} date={date} cabinId={cabinId} selected={draft.room} onSelect={room => update({ room })} />
+                </div>}
               </>}
             </Pick>
           </div>}
@@ -490,8 +511,10 @@ export default function Booking({ catalog, draft, setDraft, bookings, notify, on
                 <h2 tabIndex={-1} ref={heading}>You're booked!</h2>
               </div>
               <div id="receiptSlot"><Receipt booking={receipt} animate /></div>
+              <BoardingPass booking={receipt} rooms={receipt.rooms || []} />
               <div className="receipt-actions">
-                <button type="button" className="btn" id="printReceiptBtn" onClick={() => onPrint(receipt)}><Icon name="printer" /> Print Receipt</button>
+                <button type="button" className="btn" onClick={() => onPrintPass(receipt)}><Icon name="download" /> Boarding pass (PDF)</button>
+                <button type="button" className="btn btn-ghost" id="printReceiptBtn" onClick={() => onPrint(receipt)}><Icon name="printer" /> Print Receipt</button>
                 <button type="button" className="btn btn-ghost" id="goBookingsBtn" onClick={onOpenBookings}>
                   <Icon name="clipboard" /> <span>{admin ? 'Open Dashboard' : signedIn ? 'View My Bookings' : 'Sign in to view bookings'}</span>
                 </button>
@@ -501,6 +524,7 @@ export default function Booking({ catalog, draft, setDraft, bookings, notify, on
           </div>}
 
           {step < 4 && <div className="nav-buttons" id="navButtons">
+            {route && <p className="voyage-strip"><Icon name="ship" /> {route.name}{date && ` · ${dayPart(date, { month: 'short', day: 'numeric' })}`}{cabin && ` · ${cabin.name}`}</p>}
             {step > 1 && <button type="button" className="btn btn-ghost" id="backBtn" onClick={() => update({ step: step - 1 })}><Icon name="arrow-left" /> Back</button>}
             {route && date && cabin ? <div className="booking-total" role="status">
               <span>Total · {plural(pax || 0, 'guest')}</span><strong>{fmt(fare.total)}</strong>

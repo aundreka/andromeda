@@ -34,11 +34,12 @@ export function editError(booking, { date, cabinId, pax }, bookings, dates) {
 }
 
 // Reprices with the booking's own add-ons, PWD discount and voucher.
-export function applyEdit(booking, { date, cabinId, pax }, vouchers) {
+export function applyEdit(booking, { date, cabinId, pax }, vouchers, pricing) {
   const addons = booking.addons.map(addon => ADDONS.find(item => item.name === addon.name)?.id).filter(Boolean)
-  const breakdown = calculate({ routeId: booking.routeId, cabinId, pax, addons, pwd: booking.pwd, voucher: booking.voucher }, vouchers)
+  const breakdown = calculate({ routeId: booking.routeId, date, cabinId, pax, addons, pwd: booking.pwd, voucher: booking.voucher }, vouchers, pricing, new Date(booking.createdAt))
+  const moved = date !== booking.date || cabinId !== booking.cabinId
   return {
-    ...booking, date, returnDate: addDays(date, booking.nights), cabinId, cabinName: getCabin(cabinId).name, pax, breakdown,
+    ...booking, date, returnDate: addDays(date, booking.nights), cabinId, cabinName: getCabin(cabinId).name, pax, breakdown, rooms: moved ? [] : booking.rooms,
     editedAt: new Date().toISOString(),
   }
 }

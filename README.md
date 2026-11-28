@@ -25,6 +25,23 @@ The admin dashboard has six tabs:
 - **Settings**: add, disable or re-enable voucher codes; add sailing dates or close them to new bookings. Existing bookings on a closed date stay valid.
 - **Activity**: a log of bookings, edits, cancellations, deletions, review moderation and settings changes, with who did it.
 
+Guest features added on top of the booking flow:
+
+- **Itinerary and comparison**: a day-by-day timeline per voyage and a side-by-side cabin table.
+- **Deck plan**: guests can pick an exact cabin; otherwise the best available is assigned. **See it in 3D** opens that cabin's walkthrough.
+- **Payment**: a mock step with GCash, Maya, card, or pay at the pier. Details are checked for format only and no charge is made.
+- **Boarding pass**: a QR pass that prints or saves as PDF through the browser's print dialog (the `qrcode` package draws the code).
+- **Manage a booking**: signed-in guests can change the sailing date (PHP 1,000 fee, up to 7 days before) or cancel (free 30 days out, then 20%, then 50% in the last week).
+- **Reviews**: an optional photo, shrunk in the browser, and ratings by voyage.
+- **Assistant bookings**: the assistant can fill in the booking form from a request such as "book Coron for 2 in a Balcony cabin". The guest still reviews and pays.
+- **Dark mode**: the moon button in the header.
+
+Staff features:
+
+- **Roles**: `admin` / `admin` is the manager. `frontdesk` / `frontdesk` only sees Reservations, Check-in and Sailings, and cannot delete records.
+- **Check-in**: find a booking by reference or name, or scan the boarding pass with the camera where the browser supports it, then mark guests boarded.
+- **Occupancy calendar** on the Sailings tab, **pricing rules** (per-sailing adjustment and an early booking discount) on Settings, and **refunds** recorded when a booking is cancelled.
+
 All of this is stored in the browser, like bookings. The assistant is sent the browser's open sailing dates and active vouchers with each question.
 
 ## Run locally

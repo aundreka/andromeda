@@ -26,7 +26,9 @@ function offers(catalog) {
   }
 }
 
-export default function Chat({ session, bookings, catalog }) {
+const ACTION_MARK = '\u001e' // the server appends a booking to fill in after this character
+
+export default function Chat({ session, bookings, catalog, onBooking }) {
   const [open, setOpen] = useState(false)
   const [messages, setMessages] = useState([])
   const [input, setInput] = useState('')
@@ -63,6 +65,7 @@ export default function Chat({ session, bookings, catalog }) {
     setBusy(true)
     request.current = new AbortController()
     let reply = ''
+    let raw = ''
     try {
       const response = await fetch('/api/chat', {
         method: 'POST',
@@ -80,10 +83,16 @@ export default function Chat({ session, bookings, catalog }) {
       for (;;) {
         const { done, value } = await reader.read()
         if (done) break
-        reply += decoder.decode(value, { stream: true })
+        raw += decoder.decode(value, { stream: true })
+        reply = raw.split(ACTION_MARK)[0]
         setMessages([...history, { role: 'assistant', content: reply }])
       }
       if (!reply) throw new Error(FALLBACK_ERROR)
+      const action = raw.split(ACTION_MARK)[1]
+      if (action) {
+        onBooking(JSON.parse(action).booking)
+        if (window.matchMedia('(max-width: 680px)').matches) setOpen(false)
+      }
     } catch (failure) {
       if (failure.name === 'AbortError') return
       // Keep a partial answer; drop the empty placeholder so the next request stays valid.
@@ -117,9 +126,10 @@ export default function Chat({ session, bookings, catalog }) {
         </header>
         <div className="chat-log" ref={log} role="log" aria-live="polite" aria-busy={busy}>
           {!messages.length && <div className="chat-empty">
-            <p>Ask about voyages, cabins, prices{guest ? ', or your bookings' : ''}.</p>
+            <p>Ask about voyages, cabins, prices{guest ? ', or your bookings' : ''}, or tell me what to book.</p>
             <div className="chat-suggestions">
               {SUGGESTIONS.map(suggestion => <button key={suggestion} type="button" onClick={() => send(suggestion)}>{suggestion}</button>)}
+              <button type="button" onClick={() => send('Book the next Coron sailing for 2 guests in a Balcony cabin')}>Book Coron for 2, Balcony cabin</button>
               {guest && bookings.length > 0 && <button type="button" onClick={() => send('When is my next sailing?')}>When is my next sailing?</button>}
             </div>
           </div>}
