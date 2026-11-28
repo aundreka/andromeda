@@ -432,17 +432,32 @@ export function mountYacht(wrap, { onEnter } = {}) {
       { area: 'interior', name: 'Interior cabin', p: [-5.2, 0.95, 2.6] },
       { area: 'ocean', name: 'Ocean View cabin', p: [-0.6, 0.95, 2.75] }
     ].flatMap(h => h.p[2] ? [h, { ...h, p: [h.p[0], h.p[1], -h.p[2]] }] : [h]);
+    // One callout per area: a pin on the model, a label parked at the side of the frame, and a line joining them.
     const labelBox = find('viewerLabels');
-    HOTSPOTS.forEach(h => {
-      h.v = new THREE.Vector3(...h.p);
-      h.el = document.createElement('button');
-      h.el.type = 'button';
-      h.el.tabIndex = -1;
-      h.el.className = 'hotspot walk-spot';
-      h.el.innerHTML = `<span class="dot"></span><span class="txt">${h.name}</span>`;
-      h.el.setAttribute('aria-label', `Step inside the ${h.name}`);
-      listen(h.el, 'click', () => enter(h.area, h));
-      labelBox.appendChild(h.el);
+    const lines = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    lines.setAttribute('class', 'viewer-lines');
+    labelBox.appendChild(lines);
+    const button = (className, html, name) => {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.tabIndex = -1;
+      el.className = `hotspot walk-spot ${className}`;
+      el.innerHTML = html;
+      el.setAttribute('aria-label', `Step inside the ${name}`);
+      labelBox.appendChild(el);
+      return el;
+    };
+    HOTSPOTS.forEach(h => { h.v = new THREE.Vector3(...h.p); });
+    const CALLOUTS = [...new Set(HOTSPOTS.map(h => h.area))].map(area => {
+      const spots = HOTSPOTS.filter(h => h.area === area);
+      const callout = { area, spots, spot: null, width: 0 };
+      callout.pin = button('pin', '<span class="dot"></span>', spots[0].name);
+      callout.label = button('callout', '<span class="txt"></span>', spots[0].name);
+      callout.label.firstChild.textContent = spots[0].name;
+      callout.line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      lines.appendChild(callout.line);
+      [callout.pin, callout.label].forEach(el => listen(el, 'click', () => enter(area, callout.spot)));
+      return callout;
     });
 
     // Fly the camera at a marker, fade out, then hand over to the room walkthrough.
@@ -476,19 +491,60 @@ export function mountYacht(wrap, { onEnter } = {}) {
     const occluders = [];
     yacht.traverse(o => { if (o.isMesh && !o.isInstancedMesh) occluders.push(o); });
     let frame = 0;
+    // Spread a column of labels so none overlap, keeping each as close to its pin as it can.
+    function stack(items, top, bottom, gap) {
+      items.sort((a, b) => a.sy - b.sy);
+      items.forEach((item, i) => { item.ly = Math.max(item.sy, i ? items[i - 1].ly + gap : top); });
+      for (let i = items.length - 1; i >= 0; i--) {
+        items[i].ly = Math.min(items[i].ly, i === items.length - 1 ? bottom : items[i + 1].ly - gap);
+      }
+    }
     function updateLabels(w, h) {
       const check = frame % 6 === 0;
-      HOTSPOTS.forEach(s => {
-        const world = s.v.clone().applyMatrix4(yacht.matrixWorld);
-        const ndc = world.clone().project(camera);
-        const inView = ndc.z < 1 && Math.abs(ndc.x) < 1.05 && Math.abs(ndc.y) < 1.05;
-        if (check && inView) {
-          const dir = world.clone().sub(camera.position); const dist = dir.length(); dir.normalize();
-          ray.set(camera.position, dir); ray.far = dist - 0.35;
-          s.hidden = ray.intersectObjects(occluders, false).length > 0;
-        }
-        s.el.style.transform = `translate(${(ndc.x * 0.5 + 0.5) * w}px, ${(-ndc.y * 0.5 + 0.5) * h}px)`;
-        s.el.classList.toggle('off', !inView || !!s.hidden);
+      const narrow = w < 600;
+      const shown = [];
+      CALLOUTS.forEach(c => {
+        let best = null;
+        c.spots.forEach(s => {
+          const world = s.v.clone().applyMatrix4(yacht.matrixWorld);
+          const ndc = world.clone().project(camera);
+          s.inView = ndc.z < 1 && Math.abs(ndc.x) < 0.98 && Math.abs(ndc.y) < 0.98;
+          s.distance = world.distanceTo(camera.position);
+          if (check && s.inView) {
+            const dir = world.clone().sub(camera.position).normalize();
+            ray.set(camera.position, dir); ray.far = s.distance - 0.35;
+            s.hidden = ray.intersectObjects(occluders, false).length > 0;
+          }
+          s.sx = (ndc.x * 0.5 + 0.5) * w; s.sy = (-ndc.y * 0.5 + 0.5) * h;
+          if (s.inView && !s.hidden && (!best || s.distance < best.distance)) best = s;
+        });
+        c.spot = best;
+        const off = !best;
+        c.pin.classList.toggle('off', off);
+        c.label.classList.toggle('off', off);
+        c.line.style.opacity = off ? 0 : '';
+        if (best) { c.sx = best.sx; c.sy = best.sy; shown.push(c); }
+      });
+      // left half of the pins label to the left edge, the rest to the right
+      shown.sort((a, b) => a.sx - b.sx);
+      const split = Math.ceil(shown.length / 2);
+      const pad = narrow ? 8 : 20;
+      const right = w - (narrow ? 8 : 84);
+      const gap = narrow ? 30 : 38;
+      const bottom = h - (narrow ? 120 : 40);
+      [shown.slice(0, split), shown.slice(split)].forEach((column, side) => {
+        stack(column, narrow ? 24 : 40, bottom, gap);
+        column.forEach(c => {
+          if (!c.width) c.width = c.label.firstChild.offsetWidth;
+          const x = side ? right : pad;
+          c.label.classList.toggle('right', !!side);
+          c.label.style.transform = `translate(${x}px, ${c.ly}px)`;
+          c.pin.style.transform = `translate(${c.sx}px, ${c.sy}px)`;
+          c.line.setAttribute('x1', side ? x - c.width : x + c.width);
+          c.line.setAttribute('y1', c.ly);
+          c.line.setAttribute('x2', c.sx);
+          c.line.setAttribute('y2', c.sy);
+        });
       });
     }
 
@@ -501,6 +557,7 @@ export function mountYacht(wrap, { onEnter } = {}) {
       camera.aspect = W_ / H_;
       camera.fov = W_ < 600 ? 50 : 38;
       camera.updateProjectionMatrix();
+      CALLOUTS.forEach(c => { c.width = 0; });
     }
     const sizeObserver = new ResizeObserver(resize);
     sizeObserver.observe(wrap);

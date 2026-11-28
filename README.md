@@ -44,7 +44,7 @@ Run `npm run lint` and `npm test` to check the source. To verify the production 
 
 Import the repository, leave the Root Directory set to the repository root, and deploy with the Vite preset. Vercel runs `npm run build` and serves `dist/`. The homepage is at `/`, and `/index-2.html` redirects there.
 
-Set `ANTHROPIC_API_KEY` under Project Settings → Environment Variables for the assistant; the key stays on the server. The endpoint has only a light per-instance rate limit, so set a spend limit on the key before sharing the site. Photos are served by Wikimedia Commons. Bodoni Moda and Manrope are self-hosted in `public/fonts/`, with their licenses and source list. The 3D tour loads Three.js on demand and requires WebGL.
+Set `ANTHROPIC_API_KEY` under Project Settings → Environment Variables for the assistant; the key stays on the server. The endpoint has only a light per-instance rate limit, so set a spend limit on the key before sharing the site. Photos come from Wikimedia Commons (credited in the footer) and are self-hosted in `public/photos/` as WebP at 480, 800 and 1280 pixels wide, with tiny blurred placeholders in `src/photos.json`, so pages stay light on slow connections. Bodoni Moda and Manrope are self-hosted in `public/fonts/`, with their licenses and source list. The 3D tour loads Three.js on demand and requires WebGL.
 
 ## Deploy to GitHub Pages
 

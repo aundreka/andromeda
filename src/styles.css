@@ -718,6 +718,13 @@ footer.site-foot{text-align:center;color:var(--muted);font-size:.72rem;padding:3
 .hotspot .dot{width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:#d0e6db;border:2px solid #173f3b}
 .hotspot .txt{margin-top:-5px;padding:.3rem .6rem;border-radius:2px;font-size:.7rem;white-space:nowrap;background:rgba(14,43,39,.95);color:#f2f7f4}
 .hotspot.off,.no-labels .hotspot{opacity:0}
+.viewer-lines{position:absolute;inset:0;width:100%;height:100%;overflow:visible;transition:opacity 250ms}
+.viewer-lines line{stroke:rgba(208,230,219,.55);stroke-width:1;transition:opacity 250ms}
+.no-labels .viewer-lines,.diving .viewer-lines{opacity:0}
+.callout{width:0;height:0}
+.callout .txt{margin-top:0;padding:.38rem .7rem;transform:translateY(-50%)}
+.callout.right .txt{transform:translate(-100%,-50%)}
+.pin::before{content:"";position:absolute;left:-18px;top:-18px;width:36px;height:36px}
 .viewer-fallback{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;text-align:center;padding:2rem;gap:.5rem;background:#173f3b}
 .viewer-fallback h4{font-size:1.8rem}
 .viewer-fallback p{color:var(--muted);max-width:420px;font-size:.85rem}

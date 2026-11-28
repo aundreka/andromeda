@@ -1,8 +1,15 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { fmt, IMG, PHOTOS, plural } from './domain.js'
+import { fmt, PHOTOS, plural } from './domain.js'
+import PHOTO_FILES from './photos.json'
 
+// Photos are self-hosted WebP copies in public/photos at these widths, so slow connections fetch only what they need.
+const WIDTHS = [480, 800, 1280]
+const photoUrl = (file, width) => `${import.meta.env.BASE_URL}photos/${PHOTO_FILES[file].slug}-${width}.webp`
+const fit = (width, sizes = WIDTHS) => sizes.find(size => size >= width) || sizes[sizes.length - 1]
+
+const heroWidth = window.innerWidth <= 700 ? 800 : window.innerWidth <= 1500 ? 1280 : 1920
 export const HERO_BACKGROUND =
-  `url("${IMG(PHOTOS.hero, 1920)}"), url("${IMG(PHOTOS.yacht, 1920)}"), linear-gradient(160deg,#16365c,#0b1426 65%)`
+  `url("${photoUrl(PHOTOS.hero, heroWidth)}"), url("${PHOTO_FILES[PHOTOS.hero].blur}"), linear-gradient(160deg,#16365c,#0b1426 65%)`
 
 export function Icon({ name, className = '' }) {
   return <svg className={`icon ${className}`} aria-hidden="true"><use href={`#i-${name}`} /></svg>
@@ -11,7 +18,10 @@ export function Icon({ name, className = '' }) {
 export function Photo({ file, width, alt = '', ...props }) {
   const [failed, setFailed] = useState(false)
   if (failed) return null
-  return <img {...props} src={IMG(file, width)} alt={alt} loading="lazy" decoding="async" onError={() => setFailed(true)} />
+  // `width` is the largest size the image is shown at, in device pixels; phones get the full-width rule.
+  return <img {...props} src={photoUrl(file, fit(width))} srcSet={WIDTHS.map(size => `${photoUrl(file, size)} ${size}w`).join(', ')}
+    sizes={`(max-width: 680px) 100vw, ${Math.round(width / 2)}px`} alt={alt} loading="lazy" decoding="async"
+    style={{ background: `url("${PHOTO_FILES[file].blur}") center / cover` }} onError={() => setFailed(true)} />
 }
 
 export function Highlight({ text, tokens }) {
